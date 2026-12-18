@@ -1,0 +1,27 @@
+#desk{margin:26px 0;overflow-wrap:anywhere}
+#desk .sky{padding:28px 3%;border-radius:18px}
+#desk h1{font-size:clamp(34px,4vw,48px)}
+#desk .sky p{max-width:550px;font-size:14px}
+#desk .sky button{background:var(--pop);color:#092a33;margin-top:18px;padding:12px 18px}
+#desk .metrics,#desk .columns,#desk form>div{display:grid;gap:16px;margin:18px 0;grid-template-columns:repeat(3,1fr)}
+#desk .metrics div,#desk .columns>div,#desk dialog{background:var(--surface);border:1px solid var(--edge);border-radius:16px;padding:20px;color:var(--ink)}
+#desk .metrics b{display:block;font-size:28px;color:var(--accent)}
+#desk .metrics span,#desk p{font-size:14px}
+#desk .columns{grid-template-columns:1.2fr 1fr}
+#desk .columns>div{min-width:0}
+#desk article{border-top:1px solid var(--edge);padding:18px 0;margin-top:12px}
+#desk h3{margin:0;font-size:17px}
+#desk article p{margin:5px 0}
+#desk .between{flex-wrap:wrap}
+#desk .tagline{display:inline-block;background:var(--soft);color:var(--accent);padding:4px 9px;border-radius:7px;font-size:12px;font-weight:bold}
+#desk .tools{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+#desk button{padding:9px 12px}
+#desk dialog{width:min(520px,94vw);max-height:85dvh}
+#desk dialog::backdrop{background:#06192c99}
+#desk form>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+#desk label{display:block;font-size:14px}
+#desk input,#desk select{width:100%;display:block;margin-top:6px;font-size:16px;background:var(--surface);color:var(--ink);padding:10px;border:1px solid var(--edge);border-radius:8px}
+#desk .wide{grid-column:1/-1}
+#desk .empty{padding:24px 0;border-top:1px solid var(--edge);margin-top:14px}
+@media(max-width:900px){#desk .columns{grid-template-columns:1fr}.top{gap:12px}nav{gap:0}}
+@media(max-width:760px){nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav button{font-size:11px;overflow-wrap:anywhere}#desk .metrics{gap:6px}#desk .metrics div{padding:10px;font-size:12px}#desk .metrics span{font-size:12px}#desk .columns>div{padding:14px}#desk .sky{padding:20px}#desk form>div{gap:10px}}
