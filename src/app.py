@@ -20,6 +20,7 @@ import pandas as pd
 import streamlit as st
 import numpy as np
 
+from ncr import show_ncr, listing_key
 from backend import (
     ensure_admin_account,
     get_total_leads,
@@ -1406,7 +1407,7 @@ def show_shortlist():
             st.metric("Rate", f"{property_data.get('Rate per sqft', 0):,.0f}")
         with col4:
             if st.button("Remove", key=f"remove_saved_{position}"):
-                property_id = f"{property_data['Locality']}|{property_data['Area']}|{property_data['Price']}"
+                property_id = listing_key(property_data)
                 remove_shortlist_item(st.session_state.get("current_email", ""), property_id)
                 st.session_state.saved_properties.pop(position)
                 st.rerun()
@@ -1425,7 +1426,7 @@ def init_session_state():
     if "is_admin" not in st.session_state:
         st.session_state.is_admin = False
     if "page" not in st.session_state:
-        st.session_state.page = "home"
+        st.session_state.page = "ncr"
     if "saved_properties" not in st.session_state:
         st.session_state.saved_properties = []
     if "bookings" not in st.session_state:
@@ -1436,10 +1437,11 @@ init_session_state()
 
 
 def show_page_navigation():
-    """Two-row responsive navigation bar."""
+    """One compact menu across screen sizes."""
     # Row 1: main pages
     row1 = [
-        ("Home", "home", ":material/home:"),
+        ("Delhi NCR", "ncr", ""),
+        ("Gurugram overview", "home", ":material/home:"),
         ("Intelligence", "intelligence", ":material/psychology:"),
         ("Explore", "explore", ":material/travel_explore:"),
         (f"Shortlist ({len(st.session_state.saved_properties)})", "shortlist", ":material/bookmark:"),
@@ -1459,45 +1461,20 @@ def show_page_navigation():
     if st.session_state.is_admin:
         row2.append(("Admin", "admin", ":material/admin_panel_settings:"))
 
-    st.markdown("""
-    <style>
-    div[data-testid="stHorizontalBlock"] button {
-        font-size: 0.8rem !important;
-        padding: 0.4rem 0.6rem !important;
-        white-space: nowrap !important;
-        border-radius: 10px !important;
-    }
-    section[data-testid="stSidebar"] > div:first-child {
-        overflow-y: auto !important;
-        padding-bottom: 60px !important;
-    }
-    </style>""", unsafe_allow_html=True)
+    labels = {page: label for label, page, _ in row1 + row2}
+    def navigate():
+        st.session_state.page = st.session_state.nav_market
+        if st.session_state.page != "inquiry":
+            st.session_state.pop("selected_property", None)
+            st.session_state.pop("selected_service", None)
 
-    # Row 1
-    cols1 = st.columns(len(row1))
-    for col, (label, page, icon) in zip(cols1, row1):
-        with col:
-            btn_type = "primary" if st.session_state.page == page else "secondary"
-            if st.button(label, key=f"nav1_{page}", type=btn_type, use_container_width=True):
-                st.session_state.page = page
-                st.session_state.pop("selected_property", None)
-                st.session_state.pop("selected_service", None)
-                st.rerun()
-
-    # Row 2
-    cols2 = st.columns(len(row2))
-    for col, (label, page, icon) in zip(cols2, row2):
-        with col:
-            btn_type = "primary" if st.session_state.page == page else "secondary"
-            if st.button(label, key=f"nav2_{page}", type=btn_type, use_container_width=True):
-                st.session_state.page = page
-                if page != "inquiry":
-                    st.session_state.pop("selected_property", None)
-                    st.session_state.pop("selected_service", None)
-                st.rerun()
-
-    st.markdown("---")
-
+    current = st.session_state.page
+    labels.setdefault(current, current.replace("_", " ").title())
+    st.session_state.nav_market = current
+    st.selectbox("AREI  /  Navigate", list(labels), key="nav_market",
+                 format_func=labels.get, on_change=navigate)
+    if current in {"home", "explore", "intelligence", "analytics", "reports", "map", "ask_akhi"}:
+        st.caption("Gurugram archive only · Switch to Delhi NCR for regional comparisons.")
 
 
 def roi_calculator():
@@ -2696,10 +2673,10 @@ def show_landing_page(df):
         """
         <div class="hero-enhanced animate-fade-in">
             <div style="position: relative; z-index: 1; text-align: center; color: white;">
-                <h1 style="font-size: 2.5rem; font-weight: 800; margin: 0 0 1rem 0; letter-spacing: -0.02em;">
+                <h1 style="color:white!important;font-size: 2.5rem; font-weight: 800; margin: 0 0 1rem 0; letter-spacing: -0.02em;">
                     AKHI REAL ESTATE INTELLIGENCE
                 </h1>
-                <p style="font-size: 1.2rem; margin: 0 0 2rem 0; opacity: 0.9;">
+                <p style="color:white!important;font-size: 1.2rem; margin: 0 0 2rem 0; opacity: 0.9;">
                     Institutional-Grade Gurugram Micro-Market Research, Automated Valuation (AVM) & Investment Underwriting Suite
                 </p>
                 <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
@@ -3045,17 +3022,17 @@ def show_property_cards(df: object):
     with col3:
         min_price, max_price = st.select_slider(
             "Price Range (Cr)",
-            options=range(int(df["Price"].min() / 10000000), int(df["Price"].max() / 10000000) + 1),
+            options=range(int(df["Price"].min() / 10000000), int(np.ceil(df["Price"].max() / 10000000)) + 1),
             value=(
                 int(df["Price"].min() / 10000000),
-                int(df["Price"].max() / 10000000),
+                int(np.ceil(df["Price"].max() / 10000000)),
             ),
             key="explore_price"
         )
     with col4:
         selected_locality = st.selectbox(
             "Locality",
-            ["All"] + sorted(df["Locality"].dropna().unique().tolist())[:50],
+            ["All"] + sorted(df["Locality"].dropna().unique().tolist()),
             key="explore_locality"
         )
 
@@ -3081,96 +3058,69 @@ def show_property_cards(df: object):
         st.warning("No properties match these filters. Try widening the price range or selecting All.")
         return
 
-    for idx, row in filtered.head(15).iterrows():
-        col1, col2, col3, col4, col_save, col_inq, col_det = st.columns(
-            [2.2, 0.9, 0.9, 0.9, 0.7, 0.7, 0.7], gap="small"
-        )
+    sort_by = st.selectbox("Order listings", ["Archive order", "Lowest price", "Highest price", "Largest area", "Lowest rate"])
+    if sort_by != "Archive order":
+        field = {"Largest area": "Area", "Lowest rate": "Rate per sqft"}.get(sort_by, "Price")
+        filtered = filtered.sort_values(field, ascending=sort_by.startswith("Lowest"), kind="stable")
+    filters = (selected_property_type, selected_bhk, min_price, max_price, selected_locality, sort_by)
+    pages = (len(filtered) + 14) // 15
+    if st.session_state.get("last_explore_filters") != filters:
+        st.session_state.last_explore_filters = filters
+        st.session_state.explore_page = 1
+    page_number = st.number_input(f"Page (1–{pages})", 1, pages,
+                                  key="explore_page") if pages > 1 else 1
+    start = (page_number - 1) * 15
+    st.caption(f"Rows {start + 1}–{min(start + 15, len(filtered))} of {len(filtered):,}")
+    row_keys = pd.util.hash_pandas_object(filtered.iloc[start:start + 15], index=False).map(lambda key: f"gurugram-{key:x}")
+    for position, (idx, row) in enumerate(filtered.iloc[start:start + 15].iterrows()):
+        if position % 3 == 0:
+            cards = st.columns(3)
+        with cards[position % 3].container(border=True):
+            st.caption(f"GURUGRAM   /   RECORD {idx + 1:05}")
+            st.subheader(str(row["Locality"]))
+            st.write(f"{int(row['BHK_Count'])} BHK · {row['Property Type']} · {int(row['Area']):,} sq ft")
+            st.markdown(f"**₹{row['Price'] / 100000:.2f} lakh** · ₹{row['Rate per sqft']:,.0f}/sq ft")
+            col_save, col_inq, col_det = st.columns([1, 1.25, 1])
+            property_data = row.to_dict()
+            property_data["_archive_key"] = row_keys.loc[idx]
+            property_id = listing_key(property_data)
+            saved_ids = {
+                listing_key(item)
+                for item in st.session_state.saved_properties
+            }
+            saved = property_id in saved_ids
 
-        with col1:
-            st.markdown(
-                f"""
-                <div class="property-card">
-                    <h4 style="margin-top:0;color:#0ea5e9;">📍 {row['Locality']}</h4>
-                    <p style="margin:0.4rem 0;font-size:0.9rem;">
-                        <b>{int(row['BHK_Count'])} BHK</b> &bull; {int(row['Area'])} sqft &bull; {row['Property Type']}
-                    </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            with col_save:
+                label_save = "Saved" if saved else "Save"
+                if st.button(
+                    label_save,
+                    key=f"save_{idx}",
+                    help="Remove from shortlist" if saved else "Save to shortlist",
+                    use_container_width=True,
+                    type="primary" if saved else "secondary",
+                ):
+                    if not saved:
+                        st.session_state.saved_properties.append(property_data)
+                        save_shortlist_item(st.session_state.get("current_email", ""), property_id, property_data)
+                    else:
+                        st.session_state.saved_properties = [
+                            item for item in st.session_state.saved_properties
+                            if listing_key(item) != property_id
+                        ]
+                        remove_shortlist_item(st.session_state.get("current_email", ""), property_id)
+                    st.rerun()
 
-        with col2:
-            st.markdown(
-                f"""
-                <div class="info-box" style="padding: 0.8rem; text-align: center; margin: 0;">
-                    <p style="margin: 0; font-size: 0.8rem;">Price</p>
-                    <p style="margin: 0; font-weight: 700; font-size: 1.1rem; color: #0ea5e9;">{row['Price']/10000000:.1f}Cr</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            with col_inq:
+                if st.button("Enquire", key=f"inquire_{idx}", help="Inquire about this property", use_container_width=True):
+                    st.session_state.page = "inquiry"
+                    st.session_state.selected_property = property_data
+                    st.rerun()
 
-        with col3:
-            st.markdown(
-                f"""
-                <div class="info-box" style="padding: 0.8rem; text-align: center; margin: 0;">
-                    <p style="margin: 0; font-size: 0.8rem;">Rate</p>
-                    <p style="margin: 0; font-weight: 700; font-size: 1rem;">{row.get('Rate per sqft', 0):,.0f}/ft</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        with col4:
-            st.markdown(
-                f"""
-                <div class="info-box" style="padding: 0.8rem; text-align: center; margin: 0;">
-                    <p style="margin: 0; font-size: 0.8rem;">Area</p>
-                    <p style="margin: 0; font-weight: 700; font-size: 1rem;">{int(row['Area'])} ft</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        property_data = row.to_dict()
-        property_id = f"{property_data['Locality']}|{property_data['Area']}|{property_data['Price']}"
-        saved_ids = {
-            f"{item['Locality']}|{item['Area']}|{item['Price']}"
-            for item in st.session_state.saved_properties
-        }
-        saved = property_id in saved_ids
-
-        with col_save:
-            label_save = "Saved" if saved else "Save"
-            if st.button(
-                label_save,
-                key=f"save_{idx}",
-                help="Remove from shortlist" if saved else "Save to shortlist",
-                use_container_width=True,
-                type="primary" if saved else "secondary",
-            ):
-                if not saved:
-                    st.session_state.saved_properties.append(property_data)
-                    save_shortlist_item(st.session_state.get("current_email", ""), property_id, property_data)
-                else:
-                    st.session_state.saved_properties = [
-                        item for item in st.session_state.saved_properties
-                        if f"{item['Locality']}|{item['Area']}|{item['Price']}" != property_id
-                    ]
-                    remove_shortlist_item(st.session_state.get("current_email", ""), property_id)
-                st.rerun()
-
-        with col_inq:
-            if st.button("Call", key=f"inquire_{idx}", help="Inquire about this property", use_container_width=True):
-                st.session_state.page = "inquiry"
-                st.session_state.selected_property = property_data
-                st.rerun()
-
-        with col_det:
-            if st.button("View", key=f"details_{idx}", help="View property details", use_container_width=True):
-                st.session_state.selected_property = property_data
-                st.session_state.page = "property_detail"
-                st.rerun()
+            with col_det:
+                if st.button("View", key=f"details_{idx}", help="View property details", use_container_width=True):
+                    st.session_state.selected_property = property_data
+                    st.session_state.page = "property_detail"
+                    st.rerun()
 
 
 def show_inquiry_form(property_data=None):
@@ -4625,7 +4575,9 @@ def main():
 
     page = st.session_state.page
 
-    if page == "home":
+    if page == "ncr":
+        show_ncr(get_clean_data())
+    elif page == "home":
         show_landing_page(get_clean_data())
         show_back_next("home")
     elif page == "explore":
