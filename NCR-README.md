@@ -37,3 +37,9 @@ On Windows, open the VS Code terminal and run the following once to set up and p
 Alternatively, create .venv with python -m venv .venv and install requirements with the Python executable in that environment. Install the Python and Python Debugger extensions. With the launcher stopped, press F5 and select AREI | Delhi NCR live preview. Only run one server on port 8501.
 
 Open http://localhost:8501 alongside src/ncr.py. Save a visible heading change to trigger a rerun. Configuration and package changes can require a restart. For local AI edits, sign into the OpenAI Codex extension and start a local task in this folder. This is separate from edits made in a mobile chat. To retrieve remote commits after saving and committing your work, run git pull --ff-only on the feature branch. If Git reports diverging changes, review both versions before merging.
+
+## NCR map
+
+Select NCR map under the budget inputs. Choose a marker for the city's benchmark, estimated area and remaining budget. The diagram shows relative city positions with independent horizontal and vertical scales. It does not locate individual properties or measure distances. The diagram works offline. The optional street map link opens OpenStreetMap in a separate tab.
+
+Approximate reference points from LatLong.net for [Delhi](https://www.latlong.net/place/delhi-india-27572.html), [Gurugram](https://www.latlong.net/place/gurgaon-haryana-india-570.html), [Ghaziabad](https://www.latlong.net/place/ghaziabad-uttar-pradesh-india-13888.html), [Noida](https://www.latlong.net/place/noida-uttar-pradesh-india-2330.html), [Greater Noida](https://www.latlong.net/place/greater-noida-uttar-pradesh-india-8627.html) and Haryana Tourism for [Faridabad](https://haryanatourism.gov.in/destinations/faridabad/).
