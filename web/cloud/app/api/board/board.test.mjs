@@ -3,11 +3,11 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
- DB:{prepare(q){let s=db.prepare(q);return {bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
-const home={id:crypto.randomUUID(),city:'Noida',status:'Active',source:'Private field',place:'Test',price:12500000};
+ DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
+const home={id:crypto.randomUUID(),city:'Noida',date:new Date().toISOString().slice(0,10),status:'Active',source:'Private field',place:'Test',price:12500000};
 const payload=()=>JSON.stringify({homes:[home],requests:[]});
 db.prepare("INSERT INTO broker_desks(owner_id,revision,payload) VALUES('broker',1,?)").run(payload());
 function call(user,op='',id='',value=''){
@@ -17,7 +17,12 @@ function call(user,op='',id='',value=''){
 }
 const read=async u=>(await call(u)).json();
 assert.equal((await call('')).status,401);
-assert.equal((await call('buyer','submit',home.id)).status,409);
+assert.equal((await call('buyer','submit',home.id)).status,403);
+assert.equal((await call('broker','apply','','Test agency')).status,200);
+const ticket=(await read('admin')).applications[0].ticket;
+assert.equal((await call('broker','grant',ticket)).status,403);
+assert.equal((await call('admin','grant',ticket)).status,200);
+assert.equal((await read('broker')).canList,true);
 assert.equal((await call('broker','submit',home.id)).status,200);
 assert.equal((await read('buyer')).cards.length,0);
 const {id}= (await read('admin')).cards[0];
@@ -31,9 +36,13 @@ assert.equal((await call('buyer','ask',id,'Request a visit')).status,200);
 assert.equal((await call('buyer','ask',id,'Request a visit')).status,409);
 const msg=(await read('broker')).messages[0];
 assert.equal((await read('other')).messages.length,0);
-assert.equal((await call('other','reply',msg.id,'Available')).status,409);
+assert.equal((await call('other','reply',msg.id,'Available')).status,403);
 assert.equal((await call('broker','reply',msg.id,'Visit possible')).status,200);
 assert.equal((await read('buyer')).messages[0].answer,'Visit possible');
+assert.equal((await call('admin','suspend',ticket)).status,200);
+assert.equal((await read('buyer')).cards.length,0);
+assert.equal((await call('admin','restore',ticket)).status,200);
+assert.equal((await read('buyer')).cards.length,1);
 home.price++;
 db.prepare('UPDATE broker_desks SET payload=?').run(payload());
 assert.equal((await read('buyer')).cards.length,0);
