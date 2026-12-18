@@ -1,9 +1,12 @@
+import {membership} from './access.mjs';
 const privacy={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const send=(data,status=200)=>Response.json(data,{status,headers:privacy});
 const fail=(status=409)=>send({error:status},status);
 // Compare to the current property, so editing, pausing or deleting it hides the card.
 const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes') j
-  WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active')`;
+  WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active'
+  AND date(json_extract(j.value,'$.date')) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes')
+  AND NOT EXISTS (SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status<>'Broker'))`;
 const key=id=>'listing/'+id+'.jpg';
 const fields=['city','place','kind','beds','area','price','date'];
 const allowed=['Check availability','Request a visit','Ask about price'];
@@ -16,6 +19,7 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
  const url=new URL(req.url),id=url.searchParams.get('id'),op=url.searchParams.get('op');
  const updated=async stmt=>(await stmt.run()).meta.changes===1?send({ok:true}):fail();
  try{
+  const {role,canList}=await membership(req,{DB,AREI_REVIEWER});
   if(req.method==='GET'){
    if(id){
     const row=await sql(`SELECT id FROM listings l WHERE l.id=? AND
@@ -34,16 +38,29 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
    const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
-   return send({admin,cards,messages:messages.results})
+   const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
+   return send({admin,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
+  if(op==='apply'){
+   if(role!=='Buyer'&&role!=='Declined')return fail(403);
+   const agency=(url.searchParams.get('value')||'').trim();
+   if(!/^[\p{L}\p{M}0-9 &.'-]{2,60}$/u.test(agency))return fail(400);
+   return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
+  }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(['grant','deny','suspend','restore'].includes(op)){
+   if(!admin)return fail(403);
+   const [before,after]={grant:['Pending','Broker'],deny:['Pending','Declined'],suspend:['Broker','Suspended'],restore:['Suspended','Broker']}[op];
+   return await updated(sql('UPDATE broker_applications SET status=? WHERE ticket=? AND status=?',after,id,before))
+  }
+  if(['submit','reply'].includes(op)&&!canList)return fail(403);
   if(op==='submit'){
    if(req.headers.get('content-type')!=='image/jpeg'||Number(req.headers.get('content-length'))>600000)return fail(415);
    const row=await sql(`SELECT j.value AS snapshot FROM broker_desks d,json_each(d.payload,'$.homes') j
      WHERE d.owner_id=? AND json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.status')='Active'
-     AND d.revision=? AND NOT EXISTS(SELECT 1 FROM listings WHERE broker=? AND home=?)`,
+     AND date(json_extract(j.value,'$.date')) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes') AND d.revision=? AND NOT EXISTS(SELECT 1 FROM listings WHERE broker=? AND home=?)`,
      actor,id,Number(url.searchParams.get('rev')),actor,id).first();
    if(!row)return fail();
    const bytes=new Uint8Array(await req.arrayBuffer());
