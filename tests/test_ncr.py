@@ -29,3 +29,15 @@ def test_saved_keys():
     existing = {"Locality": "Sector 79", "Area": 1100, "Price": 12000000}
     assert listing_key(existing) == "Sector 79|1100|12000000"
     assert listing_key(dict(existing, _archive_key="a")) != listing_key(dict(existing, _archive_key="b"))
+
+
+def test_regional_map_respects_filters_and_budget():
+    from src.ncr import POINTS, regional_map
+    import json
+    assert set(POINTS) == set(MARKETS)
+    html = regional_map(compare(["Noida"], 15109000, 1000), 1000)
+    data = json.loads(html.split("const cities=")[1].split(";")[0])
+    assert [row["name"] for row in data] == ["Noida"]
+    assert data[0]["balance"] == 0
+    assert data[0]["lat"] == POINTS["Noida"][0]
+    assert regional_map(compare([], 1000, 1000), 1000) == ""
