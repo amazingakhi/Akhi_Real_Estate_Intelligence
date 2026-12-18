@@ -47,7 +47,7 @@ function start(data){
  $('city').add(new Option('All cities',''));
  for(const name of Object.keys(markets)){for(const id of ['city','group'])$(id).add(new Option(name,name))}
  for(const n of [...new Set(rows.map(r=>r[3]))].sort((a,b)=>a-b))$('bhk').add(new Option(n+' BHK',n));
- all('[data-tab]').forEach(e=>e.onclick=()=>{current=e.dataset.tab;all('[data-tab]').forEach(b=>b.classList.toggle('active',b===e));$('overview').hidden=current!=='overview';$('archive').hidden=current==='overview';$('archiveTitle').textContent=current==='saved'?'Saved homes':'Listing archive';resetList()});
+ all('[data-tab]').forEach(e=>e.onclick=()=>{current=e.dataset.tab;all('[data-tab]').forEach(b=>b.classList.toggle('active',b===e));$('overview').hidden=current!=='overview';$('archive').hidden=!['archive','saved'].includes(current);$('lab').hidden=current!=='lab';$('plans').hidden=current!=='plans';$('archiveTitle').textContent=current==='saved'?'Saved homes':'Listing archive';resetList()});
  for(const id of ['group','budget','area'])$(id).oninput=compare;
  for(const id of ['bars','map'])$(id).onclick=()=>{mode=id;for(const k of ['bars','map'])$(k).classList.toggle('on',k===id);compare()};
  all('[data-lakh]').forEach(e=>e.onclick=()=>{$('budget').value=e.dataset.lakh;compare()});
@@ -55,6 +55,6 @@ function start(data){
  for(const id of ['query','cap','city','sort','bhk'])$(id).oninput=()=>{page=0;listings()};
  $('clear').onclick=resetList;$('next').onclick=()=>{page++;listings()};$('prev').onclick=()=>{page--;listings()};
  $('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['City,INR per sqft,YoY %,6m %,Cost INR,Area in budget,Balance INR,Budget lakh,Target sqft,Period,Source',...shown.map(c=>[...Object.values(c),$('budget').value,$('area').value,'H1 2026',data.source].join(','))].join('\n')],{type:'text/csv'}));a.download='AREI-NCR.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
- labelSaved();compare();$('loading').hidden=true;$('overview').hidden=false
+ initResearch();labelSaved();compare();$('loading').hidden=true;$('overview').hidden=false
 }
 fetch('data.json',{cache:'no-cache'}).then(r=>r.json()).then(start).catch(()=>{$('loading').textContent='The archive could not load. Refresh to retry.'});
