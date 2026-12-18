@@ -57,6 +57,96 @@ def search(data, cities, query, bhk, budget):
     return data.loc[mask].sort_values("Price", kind="stable")
 
 
+
+# Approximate city reference points, never property or project coordinates.
+POINTS = {
+    "Delhi": (28.6791, 77.0697),
+    "Gurugram": (28.4575, 77.0263),
+    "Noida": (28.5355, 77.3910),
+    "Greater Noida": (28.4744, 77.5040),
+    "Ghaziabad": (28.6702, 77.4446),
+    "Faridabad": (28.4211, 77.3078),
+}
+
+
+def regional_map(table, area):
+    """Self-contained, north-up city locator. Only known city names and numbers enter the HTML."""
+    from string import Template
+    import json
+
+    cities = []
+    for name, rate, annual, half, size, cost, balance in table.itertuples(index=False, name=None):
+        lat, lon = POINTS[name]
+        cities.append(dict(name=name, lat=lat, lon=lon, rate=rate, annual=annual,
+                           half=half, area=int(area), size=size, cost=cost, balance=balance))
+    if not cities:
+        return ""
+    return Template("""
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;color:#13324a}
+main{background:white;border:1px solid #ccdce3;border-radius:17px;overflow:hidden;
+ display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr)}
+#map{height:359px;position:relative;background-color:#edf5f6;
+ background-image:linear-gradient(#d7e8e9 1px,transparent 1px),linear-gradient(90deg,#d7e8e9 1px,transparent 1px);
+ background-size:8.33% 12.5%}
+.pin{position:absolute;transform:translate(-50%,-50%);border:0;background:none;
+ display:grid;justify-items:center;cursor:pointer;padding:0;color:#153450;
+ font:600 13px system-ui;white-space:nowrap;min-height:44px}
+.pin:before{content:'';width:14px;height:14px;border-radius:50%;background:var(--tone);
+ border:3px solid white;box-shadow:0 0 0 1px var(--tone),0 3px 6px #15345033}
+.pin span{margin-top:4px;background:#fff;padding:3px 6px;border-radius:6px}
+.pin[aria-pressed=true] span,.pin:hover span{color:#fff;background:#14324b}
+.pin[aria-pressed=true]:before{outline:4px solid #17385233}
+.pin:focus-visible{outline:2px solid #214ea6;outline-offset:2px}
+.north,.hint{position:absolute;font-size:11px;letter-spacing:1px;color:#415c71}
+.north{right:12px;top:10px}.hint{left:14px;bottom:10px;letter-spacing:0}
+aside{padding:23px;align-self:center}h2{margin:5px 0;font-size:24px}
+small{font-size:11px;letter-spacing:1px;color:#45617b}
+.row{display:flex;gap:8px;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e2ebee}
+#balance{font-weight:700;margin:12px 0}
+a{color:#0a6279;font-weight:600}
+footer{display:flex;gap:14px;flex-wrap:wrap;padding:8px 2px;font-size:12px}
+@media(max-width:700px){main{display:block}#map{height:272px}.pin{font-size:11px}
+ .pin span{padding:3px}.hint{font-size:10px}aside{padding:12px 16px}
+ h2{font-size:20px}.row{padding:5px 0;font-size:13px}#balance{margin:8px 0}}
+</style>
+<main><div id="map" aria-label="Approximate city locations" role="group">
+<span class="north">N ↑</span><span class="hint">Select a city · Approximate positions</span></div>
+<aside aria-live="polite"><small>RESIDENTIAL   /   H1 2026</small><h2 id="title"></h2>
+<div id="values"></div><div id="balance"></div>
+<a id="link" target="_blank" rel="noopener noreferrer">Open street map ↗</a></aside></main>
+<footer><span style="color:#006958">● Within budget</span><span style="color:#9f440f">● Over budget</span></footer>
+<script>
+const cities=$cities;
+const get=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-IN');
+const lakh=n=>'₹'+(n/100000).toFixed(2)+' L';
+const tone=c=>c.balance>=0?'#006958':'#9f440f';
+function show(c){
+ document.querySelectorAll('.pin').forEach(b=>b.setAttribute('aria-pressed',b.textContent===c.name));
+ get('title').textContent=c.name;
+ get('values').replaceChildren();
+ for(const [label,value] of [['Price per sq ft','₹'+fmt(c.rate)],['Annual change','+'+c.annual+'%'],
+ ['Area in budget',fmt(c.size)+' sq ft'],[fmt(c.area)+' sq ft',lakh(c.cost)]]){
+  const d=document.createElement('div'), b=document.createElement('b');
+  d.className='row';b.textContent=value;d.append(label,b);get('values').append(d)
+ }
+ get('balance').style.color=tone(c);
+ get('balance').textContent=lakh(Math.abs(c.balance))+(c.balance>=0?' left':' over budget');
+ get('link').href='https://www.openstreetmap.org/?mlat='+c.lat+'&mlon='+c.lon+'#map=12/'+c.lat+'/'+c.lon;
+}
+for(const c of cities){
+ const b=document.createElement('button'),label=document.createElement('span');
+ b.className='pin';label.textContent=c.name;b.append(label);
+ b.style.left=(14+(c.lon-77.0263)*148)+'%';
+ b.style.top=(18+(28.6791-c.lat)*232)+'%';
+ b.style.setProperty('--tone',tone(c));b.onclick=()=>show(c);get('map').append(b)
+}
+show(cities[0]);
+</script></html>""").substitute(cities=json.dumps(cities))
+
+
 def show_ncr(base):
     import streamlit as st
     st.markdown("""
@@ -89,19 +179,28 @@ def show_ncr(base):
     table = compare(cities, budget, area).sort_values("INR/sq ft")
     count = int((table["Balance INR"] >= 0).sum())
     st.caption(f"{count} of {len(table)} cities fit your target at the benchmark rate · Sorted by price per sq ft")
-    cards = []
-    for city, rate, yoy, half, size, cost, balance in table.itertuples(index=False, name=None):
-        color = "#0b7064" if balance >= 0 else "#a84b17"
-        status = "left" if balance >= 0 else "over budget"
-        cards.append(f"""<section class="ncr-card">
-        <div><strong>{city}</strong><small>{yoy:+}% YoY</small></div>
-        <div><b>₹{rate:,}</b> per sq ft</div>
-        <i style="width:{100*rate/max(v[0] for v in MARKETS.values()):.2f}%"></i>
-        <div>In budget <strong>{size:,} sq ft</strong></div>
-        <div>{area:,} sq ft <strong>₹{cost/100000:.2f} L</strong></div>
-        <div style="margin-top:8px"><span style="color:{color}!important">₹{abs(balance)/100000:.2f} L {status}</span>6 mo {half:+}%</div>
-        </section>""")
-    st.markdown('<div class="ncr-grid">' + ''.join(cards) + '</div>', unsafe_allow_html=True)
+    view_mode = st.radio("View", ["City cards", "NCR map"], horizontal=True, label_visibility="collapsed")
+    if view_mode == "NCR map":
+        markup = regional_map(table, area)
+        if hasattr(st, "iframe"):
+            st.iframe(markup, height="content", alt="NCR city budget map")
+        else:
+            from streamlit.components.v1 import html
+            html(markup, height=606, scrolling=True)
+    else:
+        cards = []
+        for city, rate, yoy, half, size, cost, balance in table.itertuples(index=False, name=None):
+            color = "#0b7064" if balance >= 0 else "#a84b17"
+            status = "left" if balance >= 0 else "over budget"
+            cards.append(f"""<section class="ncr-card">
+            <div><strong>{city}</strong><small>{yoy:+}% YoY</small></div>
+            <div><b>₹{rate:,}</b> per sq ft</div>
+            <i style="width:{100*rate/max(v[0] for v in MARKETS.values()):.2f}%"></i>
+            <div>In budget <strong>{size:,} sq ft</strong></div>
+            <div>{area:,} sq ft <strong>₹{cost/100000:.2f} L</strong></div>
+            <div style="margin-top:8px"><span style="color:{color}!important">₹{abs(balance)/100000:.2f} L {status}</span>6 mo {half:+}%</div>
+            </section>""")
+        st.markdown('<div class="ncr-grid">' + ''.join(cards) + '</div>', unsafe_allow_html=True)
     report = table.assign(Period="H1 2026", Budget_INR=budget, Target_sq_ft=area, Source=SOURCE)
     st.download_button("Download city comparison", report.to_csv(index=False).encode("utf-8-sig"),
                        "AREI_NCR_H1_2026.csv", "text/csv")
