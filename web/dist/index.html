@@ -1,6 +1,6 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>AREI | Delhi NCR property research</title>
 <link rel=stylesheet href=style.css>
-<header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button></nav><span class=tag>Delhi NCR</span></div></header>
+<header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="plans">Plans</button></nav><span class=tag>Delhi NCR</span></div></header>
 <main class=wrap><div id=loading role=status>Loading the research archive…</div>
 <section id=overview hidden>
 <div class=heading><div><div class=eyebrow>RESIDENTIAL RESEARCH &nbsp; / &nbsp; JAN–JUN 2026</div><h1>Delhi NCR markets</h1><p>Compare the cost of the same home across six cities.</p></div><button id=download class=outline>Download CSV</button></div>
@@ -21,5 +21,34 @@
 <div class="filters panel"><label>City<select id=city></select></label><label>Locality<input id=query type=search placeholder="Search sector or locality"></label><label>Bedrooms<select id=bhk><option value="">Any BHK</option></select></label><label>Max price (₹ lakh)<input type=number min=0 id=cap placeholder="No limit"></label><label>Sort by<select id=sort><option>Lowest price</option><option>Highest price</option><option>Largest area</option><option>Lowest rate</option></select></label><button id=clear class=link>Reset</button></div>
 <div class=between><p id=count role=status></p><div><button class=outline id=prev>Previous</button> <button class=outline id=next>Next</button></div></div>
 <div id=results class=grid></div></section>
+<section id="plans" hidden>
+<div class=heading><div><div class=eyebrow>AREI MEMBERSHIP</div><h1>Choose your research tools</h1>
+<p>All tools are open for preview. Prices are proposed. No checkout or automatic renewal.</p></div></div>
+<div class="grid offers">
+<article class=tile><small>HOME BUYERS</small><h2>Basic</h2><strong>Free</strong>
+<ul><li>Six city benchmarks and map</li><li>Budget and area comparison</li><li>Archive search and saved homes</li></ul><button class=outline id=basicBtn>Explore markets</button></article>
+<article class="tile featured"><small>PROPERTY RESEARCH</small><h2>Advanced</h2><strong>₹299 <small>/ month</small></strong>
+<ul><li>Everything in Basic</li><li>Compare up to three localities</li><li>Median rates and price ranges</li></ul><button id=advancedBtn>Compare localities</button></article>
+<article class=tile><small>BROKERS &amp; ADVISORS</small><h2>Pro</h2><strong>₹999 <small>/ month</small></strong>
+<ul><li>Everything in Advanced</li><li>Branded client reports</li><li>Print or download a report</li></ul><button class=outline id=proBtn>Create a report</button></article>
+</div>
+<details class="panel income"><summary>Owner tools · Monthly revenue calculator</summary>
+<p class=note>Try different subscriber counts. These are scenarios, not actual sales or forecasts.</p>
+<div class=grid><label>Advanced subscribers<input id=advCount type=number min=0 max=1000000 value=0></label><label>Pro subscribers<input id=proCount type=number min=0 max=1000000 value=0></label><label>Monthly costs (₹)<input id=spend type=number min=0 max=1000000000 value=0></label></div>
+<p class=summary id=incomeResult aria-live=polite></p>
+</details>
+</section>
+<section id="lab" hidden>
+<div class=heading><div><div class=eyebrow>GURUGRAM ARCHIVE · RESEARCH PREVIEW</div><h1>Locality comparison</h1><p>Compare similar homes using historical asking prices.</p></div><button class=outline id=goPlans>View plans</button></div>
+<div class="panel research"><div class=grid id=places></div>
+<div class=grid><label>Property type<select id=homeType></select></label><label>Bedrooms<select id=beds></select></label><label>Target area (sq ft)<input id=target type=number min=100 max=100000 value=1200></label></div>
+</div>
+<p id=labNote class=note role=status></p><div id=stats class=grid></div>
+<p class=note>Rates use asking price divided by area. The middle 50% runs from the 25th to 75th percentile. Estimates are hidden below five records. Archive entries can include repeated homes.</p>
+<div class="panel income"><div class=between><div><div class=eyebrow>PRO PREVIEW</div><h2>Client report</h2></div><button class=outline id=build>Preview report</button></div>
+<div class=grid><label>Your brand<input id=agency maxlength=65 value="AREI"></label><label>Prepared for (optional)<input id=client maxlength=60 placeholder="Client initials"></label><label>Report note (optional)<input id=note maxlength=180 placeholder="e.g. Confirm carpet area on site"></label></div>
+<p class=note>Entered details stay in this tab. Reports include them. Only share with the intended recipient.</p></div>
+</section>
+<dialog id=reportBox aria-label="Client report"><div class=between><button class=outline id=closeReport>Close</button><div><button class=outline id=saveReport>Download HTML</button> <button class=solid id=printReport>Print / PDF</button></div></div><div id=paper></div></dialog>
 <footer>AKHI Real Estate Intelligence · Research edition <span>Saved homes stay in this browser.</span></footer></main>
-<script src=app.js defer></script></html>
+<script src=app.js defer></script><script src="research.js" defer></script></html>
