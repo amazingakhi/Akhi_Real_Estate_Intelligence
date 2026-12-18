@@ -112,7 +112,7 @@ function initDemos(){
    due.onchange=()=>{if(due.value&&due.validity.valid){item.due=due.value;save()}else due.value=item.due};
    if(item.due<=date()&&item.stage!=='Closed')title.style.color='#a44912';
    const del=document.createElement('button');del.textContent='Remove';del.className='outline';
-   del.onclick=()=>{if(del.textContent==='Remove'){del.textContent='Confirm removal';return}leads=leads.filter(x=>x!==item);save()};
+   del.onclick=()=>{if(!del.dataset.confirm){del.dataset.confirm='yes';del.textContent='Confirm removal';return}leads=leads.filter(x=>x!==item);save()};
    row.append(title,status,due,del);$('demoList').append(row);
   }
  }
