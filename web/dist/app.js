@@ -29,15 +29,16 @@ function compare(){
 }
 function listings(){
  const q=$('query').value.toLowerCase().trim(),city=$('city').value,bhk=$('bhk').value,cap=$('cap').value,sort=$('sort').selectedIndex;
- const list=rows.filter(r=>(current!=='saved'||saved.has(r.key))&&(!city||r[0]===city)&&r[1].toLowerCase().includes(q)&&(!bhk||+bhk===r[3])&&(!cap||r[5]<=Number(cap)*1e5));
+ const list=rows.filter(r=>(current!=='saved'||saved.has(r.key))&&(!city||r[0]===city)&&placeMatch(r[1],q)&&(!$('kind').value||r[2]===$('kind').value)&&r[4]>=Number($('minarea').value)&&(!bhk||+bhk===r[3])&&(!cap||r[5]<=Number(cap)*1e5));
  list.sort((a,b)=>[a[5]-b[5],b[5]-a[5],b[4]-a[4],a[5]/a[4]-b[5]/b[4]][sort]);
  page=Math.max(0,Math.min(page,Math.ceil(list.length/12)-1));const pos=page*12;
  $('prev').disabled=!pos;$('next').disabled=pos+12>=list.length;
  $('count').textContent=list.length?(pos+1)+'–'+Math.min(pos+12,list.length)+' of '+fmt(list.length):'0 matches';
- $('results').innerHTML=list.slice(pos,pos+12).map(r=>'<div class="tile"><div class="between"><small>'+esc(r[0])+'</small><button class="outline" data-save="'+r.idx+'">'+(saved.has(r.key)?'Remove':'Save')+'</button></div><h2>'+esc(r[1])+'</h2><strong>'+lakh(r[5])+'</strong><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><small>'+esc(r[6]||'Archive')+' · '+esc(r[7]||'Undated')+' · #'+(r.idx+1)+'</small></div>').join('')||'<p>'+(current==='saved'&&!saved.size?'Save a listing to see it here.':city&&!rows.some(r=>r[0]===city)?'Only city benchmarks are available here.':'No matching listings. Try resetting filters.')+'</p>';
+ $('results').innerHTML=list.slice(pos,pos+12).map(homeCard).join('')||'<p>'+(current==='saved'&&!saved.size?'Save a listing to see it here.':city&&!rows.some(r=>r[0]===city)?'Only city benchmarks are available here.':'No matching listings. Try resetting filters.')+'</p>';
+ all('[data-open]').forEach(el=>el.onclick=()=>openRecord(rows[+el.dataset.open]));
  all('[data-save]').forEach(e=>e.onclick=()=>{const k=rows[+e.dataset.save].key;if(saved.has(k))saved.delete(k);else saved.add(k);try{localStorage.setItem('arei.v1',JSON.stringify([...saved]))}catch{$('coverage').textContent='Saved for this session only.'}labelSaved();listings()})
 }
-function resetList(){for(const id of ['city','query','cap','bhk'])$(id).value='';$('sort').selectedIndex=0;page=0;listings()}
+function resetList(){for(const id of ['city','query','cap','bhk','kind','minarea'])$(id).value='';$('sort').selectedIndex=0;page=0;listings()}
 function start(data){
  ({rows,markets,points}=data);
  const seen=new Map();rows.forEach((r,i)=>{const k=JSON.stringify(r),n=seen.get(k)||0;seen.set(k,n+1);r.key=k+'#'+n;r.idx=i});
@@ -47,14 +48,14 @@ function start(data){
  $('city').add(new Option('All cities',''));
  for(const name of Object.keys(markets)){for(const id of ['city','group'])$(id).add(new Option(name,name))}
  for(const n of [...new Set(rows.map(r=>r[3]))].sort((a,b)=>a-b))$('bhk').add(new Option(n+' BHK',n));
- all('[data-tab]').forEach(e=>e.onclick=()=>{current=e.dataset.tab;all('[data-tab]').forEach(b=>b.classList.toggle('active',b===e));$('overview').hidden=current!=='overview';$('archive').hidden=!['archive','saved'].includes(current);$('lab').hidden=current!=='lab';$('plans').hidden=current!=='plans';$('archiveTitle').textContent=current==='saved'?'Saved homes':'Listing archive';resetList()});
+ all('[data-tab]').forEach(e=>e.onclick=()=>{current=e.dataset.tab;window.scrollTo(0,0);all('[data-tab]').forEach(b=>b.classList.toggle('active',b===e));$('overview').hidden=current!=='overview';$('archive').hidden=!['archive','saved'].includes(current);$('lab').hidden=current!=='lab';$('plans').hidden=current!=='plans';$('archiveTitle').textContent=current==='saved'?'Saved homes':'Listing archive';resetList()});
  for(const id of ['group','budget','area'])$(id).oninput=compare;
  for(const id of ['bars','map'])$(id).onclick=()=>{mode=id;for(const k of ['bars','map'])$(k).classList.toggle('on',k===id);compare()};
  all('[data-lakh]').forEach(e=>e.onclick=()=>{$('budget').value=e.dataset.lakh;compare()});
  $('reset').onclick=()=>{$('budget').value=150;$('area').value=1200;$('group').value='';chosen='Gurugram';compare()};
- for(const id of ['query','cap','city','sort','bhk'])$(id).oninput=()=>{page=0;listings()};
+ for(const id of ['query','cap','city','sort','bhk','kind','minarea'])$(id).oninput=()=>{page=0;listings()};
  $('clear').onclick=resetList;$('next').onclick=()=>{page++;listings()};$('prev').onclick=()=>{page--;listings()};
  $('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['City,INR per sqft,YoY %,6m %,Cost INR,Area in budget,Balance INR,Budget lakh,Target sqft,Period,Source',...shown.map(c=>[...Object.values(c),$('budget').value,$('area').value,'H1 2026',data.source].join(','))].join('\n')],{type:'text/csv'}));a.download='AREI-NCR.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
- initResearch();labelSaved();compare();$('loading').hidden=true;$('overview').hidden=false
+ initResearch();initAdvisor();labelSaved();compare();$('loading').hidden=true;$('overview').hidden=false;initLocale()
 }
 fetch('data.json',{cache:'no-cache'}).then(r=>r.json()).then(start).catch(()=>{$('loading').textContent='The archive could not load. Refresh to retry.'});
