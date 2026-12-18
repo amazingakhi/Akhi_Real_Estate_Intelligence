@@ -14,14 +14,31 @@ function initDesk(){
  });
  const key='arei.desk.v1',desk=$('desk');
  const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
- let state;
- try{
-  state=JSON.parse(localStorage.getItem(key)||'{"homes":[],"requests":[]}');
-  if(!Array.isArray(state.homes)||!Array.isArray(state.requests))throw Error();
- }catch{desk.textContent='Unable to read saved records.';return}
+ Object.assign(ui,{
+ 'Broker login':'ब्रोकर लॉगिन','Continue with ChatGPT':'ChatGPT से लॉगिन करें','Sign out':'लॉग आउट','Hide desk':'डेस्क छिपाएँ','Open my desk':'मेरा डैशबोर्ड खोलें',
+ 'Checking account…':'खाता जाँचा जा रहा है…','Signed in':'लॉगिन हो गया','Online · Private':'ऑनलाइन · निजी',
+ 'Use your ChatGPT account to access your private properties and enquiries.':'अपनी प्रॉपर्टी और पूछताछ के लिए अपने ChatGPT खाते का उपयोग करें।',
+ 'Retry':'फिर कोशिश करें','Could not connect. No changes saved.':'कनेक्शन नहीं हुआ। बदलाव सेव नहीं हुए।',
+ 'Your account or records changed. Close the form and refresh before editing.':'खाता या डेटा बदला है। फ़ॉर्म बंद करके रीफ़्रेश करें।',
+ 'Check your entries. The changes were not saved.':'विवरण जाँचें। बदलाव सेव नहीं हुए।',
+ 'Saving…':'सेव हो रहा है…','Saved online':'ऑनलाइन सेव हुआ','Refresh':'रीफ़्रेश','Import browser records':'ब्राउज़र डेटा जोड़ें',
+ 'Confirm upload to this account':'इस खाते पर अपलोड करें','This copies this browser’s older broker records to the account shown above. The original stays on this device.':'इस ब्राउज़र के पुराने ब्रोकर रिकॉर्ड ऊपर दिख रहे खाते में कॉपी होंगे। मूल डेटा इसी डिवाइस पर रहेगा।',
+ 'Local preview only':'केवल स्थानीय प्रीव्यू','Private inventory and follow-ups. Refresh to see changes from your other devices.':'निजी सूची और फ़ॉलो-अप। दूसरे डिवाइस के बदलाव देखने के लिए रीफ़्रेश करें।'
+ });
+ const local=['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8080';
+ let state={homes:[],requests:[]},identity='',revision=0,busy=false,old=null;
+ function readLocal(){
+  try{
+   const data=JSON.parse(localStorage.getItem(key));
+   return Array.isArray(data?.homes)&&Array.isArray(data?.requests)?data:null
+  }catch{return null}
+ }
  desk.innerHTML=`
+ <div id="deskGate"></div><div id="deskPanel" hidden>
+ <div class="accountLine"><div><b id="deskUser"></b> <span id="syncNote" role="status"></span></div><div class="tools"><button id="deskRefresh" class="outline">Refresh</button><button id="deskLock">Hide desk</button><a id="signOutDesk" target="_top" href="/signout-with-chatgpt?return_to=/">Sign out</a></div></div>
+ <div id="transfer" hidden><p>This copies this browser’s older broker records to the account shown above. The original stays on this device.</p><button id="copyLocal" class="outline">Import browser records</button></div>
  <div class="sky"><div class="eyebrow">PRIVATE · DELHI NCR</div><h1>Broker desk</h1>
- <p>This browser only. Clearing site data removes your work. Nothing is posted publicly.</p>
+ <p>${local?'This browser only. Clearing site data removes your work. Nothing is posted publicly.':'Private inventory and follow-ups. Refresh to see changes from your other devices.'}</p>
  <button id="addStock">+ Add property</button></div>
  <div class="metrics" id="deskTotals"></div>
  <div class="columns"><div><div class="between"><h2>Inventory</h2><button class="outline" id="stockCsv">Export active CSV</button></div><div id="stockCards"></div><p>CSV includes active homes and sources only. Enquiries stay private.</p></div>
@@ -30,7 +47,7 @@ function initDesk(){
  <h2 id="entryTitle"></h2><p>Use only authorised data. Leave out names, phone numbers and exact addresses.</p>
  <div id="entryFields"></div><p id="entryError" role="alert"></p>
  <footer class="tools"><button class="solid">Save</button><button type="button" class="outline" id="quitEntry">Cancel</button><button type="button" id="removeEntry">Delete entry</button></footer>
- </form></dialog>`;
+ </form></dialog></div>`;
  const form=$('entryForm'),box=$('entryBox'),error=$('entryError');
  const active=()=>state.homes.filter(h=>h.status==='Active');
  const open=q=>!['Won','Lost'].includes(q.stage);
@@ -63,8 +80,7 @@ function initDesk(){
   let confirm=false;
   function save(items){
    const next={...state,[group]:items};
-   try{localStorage.setItem(key,JSON.stringify(next))}catch{error.textContent='Cannot save. Check browser storage.';return}
-   state=next;box.close();render()
+   persist(next,error)
   }
   del.onclick=()=>{
    if(isHome&&state.requests.some(q=>q.home===record.id)){error.textContent='Delete linked enquiries first.';return}
@@ -98,5 +114,71 @@ function initDesk(){
   const csv=['City,Locality,Property Type,BHK_Count,Area,Price,Source,AsOf',...active().map(h=>[h.city,h.place,h.kind,h.beds,h.area,h.price,h.source,h.date].map(x=>'"'+String(x).replaceAll('"','""')+'"').join(','))].join('\r\n');
   const a=document.createElement('a');a.download='ncr_listings.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  };
- render()
+ const panel=$('deskPanel'),gate=$('deskGate'),notice=$('syncNote');
+ function lock(){
+  panel.hidden=true;gate.hidden=false;box.close();
+  state={homes:[],requests:[]};identity='';old=null;
+  $('deskUser').textContent='';$('entryFields').replaceChildren();render();
+  gate.innerHTML='<div class="sky"><div class="eyebrow">AREI · DELHI NCR</div><h1>Broker login</h1><p>Use your ChatGPT account to access your private properties and enquiries.</p><button id="unlockDesk">Open my desk</button></div>';
+  $('unlockDesk').onclick=loadDesk
+ }
+ async function loadDesk(){
+  if(busy)return;
+  busy=true;lock();gate.textContent='Checking account…';
+  try{
+   if(local){state=readLocal()||state;identity='Local preview only'}
+   else{
+    const r=await fetch('/api/desk',{cache:'no-store'});
+    if(r.status===401){
+     gate.innerHTML='<div class="sky"><h1>Broker login</h1><p>Use your ChatGPT account to access your private properties and enquiries.</p><a target="_top" href="/signin-with-chatgpt?return_to=/%23broker">Continue with ChatGPT</a></div>';return
+    }
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    state=data.state;revision=data.revision;identity=data.identity;
+    old=readLocal();
+   }
+   render();$('deskUser').textContent=identity;
+   $('transfer').hidden=local||state.homes.length>0||!old?.homes.length;
+   $('copyLocal').textContent='Import browser records';$('copyLocal').dataset.ready='';
+   notice.textContent=local?'Local preview only':'Online · Private';
+   $('signOutDesk').hidden=local;gate.hidden=true;panel.hidden=false
+  }catch{
+   gate.innerHTML='<div class="sky"><h1>Broker login</h1><p>Could not connect. No changes saved.</p><button id="retryDesk">Retry</button></div>';
+   $('retryDesk').onclick=loadDesk
+  }finally{busy=false}
+ }
+ async function persist(next,target){
+  if(busy)return;
+  busy=true;target.textContent='Saving…';
+  form.inert=true;panel.inert=true;
+  try{
+   if(local)localStorage.setItem(key,JSON.stringify(next));
+   else{
+    const r=await fetch('/api/desk',{method:'PUT',headers:{'Content-Type':'application/json','X-AREI-Desk':'1'},body:JSON.stringify({identity,revision,state:next})});
+    if(r.status===401){lock();return}
+    if(!r.ok){
+     target.textContent=r.status===409?'Your account or records changed. Close the form and refresh before editing.':r.status===422||r.status===413?'Check your entries. The changes were not saved.':'Could not connect. No changes saved.';return
+    }
+    revision=(await r.json()).revision;
+   }
+   state=next;box.close();render();$('transfer').hidden=true;
+   notice.textContent=local?'Local preview only':'Saved online'
+  }catch{target.textContent='Could not connect. No changes saved.'}
+  finally{form.inert=false;panel.inert=false;busy=false}
+ }
+ $('copyLocal').onclick=()=>{
+  if(!$('copyLocal').dataset.ready){
+   $('copyLocal').dataset.ready='yes';$('copyLocal').textContent='Confirm upload to this account';return
+  }
+  persist(old,notice)
+ };
+ $('deskRefresh').onclick=loadDesk;
+ $('deskLock').onclick=lock;
+ $('signOutDesk').onclick=lock;
+ box.oncancel=e=>{if(busy)e.preventDefault()};
+ const tab=document.querySelector('[data-tab="desk"]');
+ tab.addEventListener('click',()=>{if(panel.hidden)loadDesk()});
+ window.addEventListener('pageshow',e=>{if(e.persisted)lock()});
+ lock();
+ if(location.hash==='#broker')queueMicrotask(()=>tab.click());
 }
