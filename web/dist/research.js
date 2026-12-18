@@ -28,23 +28,36 @@ function initResearch(){
  $('homeType').value='Apartment';
  const money=n=>'₹'+fmt(Math.round(n));
  let stats=[];
- const describe=s=>s.median?'<strong>'+money(s.median)+' / sq ft</strong><p>Middle 50% · '+money(s.low)+' – '+money(s.high)+' / sq ft</p><p>'+fmt(+$('target').value)+' sq ft at median · '+lakh(s.median*Number($('target').value))+'</p>':'<p>Too few records to estimate. Try a broader filter.</p>';
+ const describe=s=>'<p>'+fmt(s.fits)+' matching records within budget at or above target area</p>'+(s.median?'<strong>'+money(s.median)+' / sq ft</strong><p>Middle 50% · '+money(s.low)+' – '+money(s.high)+' / sq ft</p><p>'+fmt(+$('target').value)+' sq ft at median · '+lakh(s.median*Number($('target').value))+'</p>':'<p>Too few records to estimate. Try a broader filter.</p>');
  function update(){
+  $('matchNote').textContent='';
+
   const places=[...new Set(controls.map(s=>s.value).filter(Boolean))];
-  const valid=$('target').value!==''&&$('target').validity.valid;
+  const valid=$('target').value!==''&&$('target').validity.valid&&$('limit').validity.valid;
+  const counts=valid?matchCounts(homes,$('homeType').value,$('beds').value,+$('target').value,+$('limit').value*100000):new Map();
   stats=valid?places.map(v=>localityStats(homes,v,$('homeType').value,$('beds').value)):[];
-  $('labNote').textContent=!valid?'Enter an area from 100 to 100,000 sq ft.':!places.length?'Choose at least one locality.':places.length+' distinct localities · '+fmt(stats.reduce((n,s)=>n+s.n,0))+' archive records';
+  stats.forEach(s=>s.fits=counts.get(s.place)||0);
+  $('labNote').textContent=!valid?'Enter a valid area and budget.':!places.length?'Choose at least one locality.':places.length+' distinct localities · '+fmt(stats.reduce((n,s)=>n+s.n,0))+' archive records';
   $('stats').innerHTML=stats.map(s=>'<div class="tile"><h2>'+esc(s.place)+'</h2><small>'+fmt(s.n)+' records</small>'+describe(s)+'</div>').join('');
   $('build').disabled=!stats.some(s=>s.median);
  }
- [...controls,$('target'),$('homeType'),$('beds')].forEach(el=>el.oninput=update);
+ [...controls,$('limit'),$('target'),$('homeType'),$('beds')].forEach(el=>el.oninput=update);
+ $('findHomes').onclick=()=>{
+  if(!$('limit').reportValidity()||!$('target').reportValidity()||!$('target').value){update();return}
+  const ranked=Array.from(matchCounts(homes,$('homeType').value,$('beds').value,+$('target').value,+$('limit').value*100000))
+   .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  controls.forEach((el,i)=>el.value=ranked[i]?.[0]||'');
+  update();
+  $('matchNote').textContent=ranked.length?'Showing '+Math.min(3,ranked.length)+' of '+ranked.length+' matching localities.':'No matching records. Try a smaller area or higher budget.';
+ };
+ initDemos();
  function go(name){all('[data-tab]').find(b=>b.dataset.tab===name).click();window.scrollTo(0,0)}
  $('basicBtn').onclick=()=>go('overview');$('goPlans').onclick=()=>go('plans');
  $('advancedBtn').onclick=()=>go('lab');
  $('proBtn').onclick=()=>{go('lab');$('agency').focus();$('agency').scrollIntoView({block:'center'})};
  $('build').onclick=()=>{
   const name=esc($('agency').value.trim()||'AREI'),client=esc($('client').value.trim());
-  $('paper').innerHTML='<div class="eyebrow">'+name+'</div><h1>Gurugram locality report</h1><p>'+ (client?'Prepared for '+client+' · ':'')+new Date().toLocaleDateString('en-IN',{dateStyle:'long'})+'</p><p>'+esc($('homeType').value||'All property types')+' · '+esc($('beds').selectedOptions[0].textContent)+' · '+fmt(+$('target').value)+' sq ft</p>'+stats.map(s=>'<article><h2>'+esc(s.place)+' · '+fmt(s.n)+' records</h2>'+describe(s)+'</article>').join('')+'<p>'+esc($('note').value.trim())+'</p><p>Source · AREI Gurugram archive, undated asking prices. The median is the middle price per square foot. The range covers the 25th to 75th percentiles. Estimates use the selected area times the median. At least five records are required. Repeated homes may occur. Verify availability and pricing independently. This report does not establish current market value.</p>';
+  $('paper').innerHTML='<div class="eyebrow">'+name+'</div><h1>Gurugram locality report</h1><p>'+ (client?'Prepared for '+client+' · ':'')+new Date().toLocaleDateString('en-IN',{dateStyle:'long'})+'</p><p>'+esc($('homeType').value||'All property types')+' · '+esc($('beds').selectedOptions[0].textContent)+' · '+fmt(+$('target').value)+' sq ft · Budget '+lakh(+$('limit').value*100000)+'</p>'+stats.map(s=>'<article><h2>'+esc(s.place)+' · '+fmt(s.n)+' records</h2>'+describe(s)+'</article>').join('')+'<p>'+esc($('note').value.trim())+'</p><p>Source · AREI Gurugram archive, undated asking prices. Matching counts use area and budget. Medians use all records of the selected type and bedrooms in each locality, regardless of budget and size. The range covers the 25th to 75th percentiles. Estimates use the selected area times the median. At least five records are required. Repeated homes may occur. Verify availability and pricing independently. This report does not establish current market value.</p>';
   $('reportBox').showModal();
  };
  $('closeReport').onclick=()=>$('reportBox').close();
@@ -60,4 +73,59 @@ function initResearch(){
   $('incomeResult').textContent='Monthly gross '+money(gross)+' · After entered costs '+money(left)+' · Before any other fees, refunds and taxes.';
  }
  inputs.forEach(el=>el.oninput=estimate);estimate();update();
+}
+
+function matchCounts(data,kind,beds,area,budget){
+ const counts=new Map();
+ for(const row of data){
+  if((kind&&row[2]!==kind)||(beds!==''&&row[3]!==Number(beds))||row[4]<area||row[5]>budget||row[5]<=0)continue;
+  counts.set(row[1],(counts.get(row[1])||0)+1);
+ }
+ return counts;
+}
+function initDemos(){
+ const key='arei.demos.v1', stages=['New','Demo booked','Report sent','Interested','Closed'];
+ const date=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+ let leads=[],memoryOnly=false;
+ try{
+  const stored=JSON.parse(localStorage.getItem(key)||'[]');
+  leads=stored.filter(x=>/^[a-zA-Z0-9 ]{1,24}$/.test(x.alias)&&['Pro','Advanced','Basic'].includes(x.plan)&&stages.includes(x.stage)&&/^\d{4}-\d{2}-\d{2}$/.test(x.due))
+ }catch{memoryOnly=true}
+ $('due').value=date();
+ function save(){
+  try{localStorage.setItem(key,JSON.stringify(leads))}catch{memoryOnly=true}
+  draw()
+ }
+ function draw(){
+  leads.sort((a,b)=>a.due.localeCompare(b.due));
+  const active=leads.filter(x=>x.stage!=='Closed');
+  $('demoStatus').textContent=(memoryOnly?'Session only. ':'')+active.length+' open · '+active.filter(x=>x.due<=date()).length+' due today or overdue';
+  $('exportDemos').disabled=!leads.length;
+  $('demoList').replaceChildren();
+  for(const item of leads){
+   const row=document.createElement('div');row.className='demo';
+   const title=document.createElement('b');title.textContent=item.alias+' · '+item.plan;
+   const status=document.createElement('select');status.setAttribute('aria-label','Stage for '+item.alias);
+   stages.forEach(s=>status.add(new Option(s,s)));status.value=item.stage;
+   status.onchange=()=>{item.stage=status.value;save()};
+   const due=document.createElement('input');due.type='date';due.max='9999-12-31';due.value=item.due;due.setAttribute('aria-label','Next date for '+item.alias);
+   due.onchange=()=>{if(due.value&&due.validity.valid){item.due=due.value;save()}else due.value=item.due};
+   if(item.due<=date()&&item.stage!=='Closed')title.style.color='#a44912';
+   const del=document.createElement('button');del.textContent='Remove';del.className='outline';
+   del.onclick=()=>{if(del.textContent==='Remove'){del.textContent='Confirm removal';return}leads=leads.filter(x=>x!==item);save()};
+   row.append(title,status,due,del);$('demoList').append(row);
+  }
+ }
+ $('demoForm').onsubmit=e=>{
+  e.preventDefault();
+  const alias=$('alias').value.trim();
+  if(!alias||leads.some(x=>x.alias.toLowerCase()===alias.toLowerCase())){$('demoStatus').textContent='Choose a unique, non-empty alias.';return}
+  leads.push({alias,plan:$('interest').value,due:$('due').value,stage:'New'});$('alias').value='';save()
+ };
+ $('exportDemos').onclick=()=>{
+  const a=document.createElement('a');
+  const csv=['Alias,Plan,Stage,Follow-up',...leads.map(x=>[x.alias,x.plan,x.stage,x.due].join(','))].join('\n');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='AREI-follow-ups.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6000);
+ };
+ draw()
 }
