@@ -53,13 +53,13 @@ function interpret(text,data,markets){
  if(cities.length>1||(!locality&&(intent==='compare'||(isRate&&bedrooms===''&&!kind)||(!cap&&!area&&!kind&&bedrooms===''&&cities.length)))){
   const targets=cities.length?cities:Object.keys(markets);
   const estimates=targets.map(c=>[c,markets[c][0]]).sort((a,b)=>a[1]-b[1]);
-  const label=say('Jan–Jun 2026 · City averages per sq ft.','जनवरी–जून 2026 · शहर का औसत प्रति वर्ग फुट।');
+  const label=(typeof reportPeriod==='undefined'?'H1 2026':reportPeriod)+say(' · City averages per sq ft.',' · शहर का औसत प्रति वर्ग फुट।');
   return response(label+' '+estimates.map(([c,r])=>c+' ₹'+fmt(r)+(area?' · '+lakh(area*r):cap?' · '+fmt(Math.floor(cap*100000/r))+' sq ft':'')).join('  /  '),{benchmark:true,area,cap,cities})
  }
  if(!locality&&!cap&&!area&&!kind&&bedrooms===''&&!cities.length)return response(say('Try a city, sector, BHK or budget. For example, “Sector 79, 2 BHK under 1.5 Cr”.','शहर, सेक्टर, BHK या बजट लिखें। जैसे, “सेक्टर 79 में 1.5 करोड़ तक 2 BHK”।'));
  if(!cities.length&&!locality&&/\b(?:in|near|at) [a-z]{3,}|पुणे|मुंबई|लखनऊ|जयपुर/.test(q))return response(say('Please specify a Gurugram sector. Other cities only have city benchmarks.','गुरुग्राम का सेक्टर बताएं। बाकी शहरों के लिए केवल शहर स्तर का डेटा है।'));
  const city=cities[0]||'Gurugram';
- if(!data.some(r=>r[0]===city))return response(say('No individual listings for ','इस शहर के अलग-अलग घरों के रिकॉर्ड नहीं हैं। ')+city+say('. H1 2026 city average ',' · जनवरी–जून 2026 औसत ')+ '₹'+fmt(markets[city][0])+' / sq ft.',{benchmark:true,cities:[city],cap,area});
+ if(!data.some(r=>r[0]===city))return response(say('No individual listings for ','इस शहर के अलग-अलग घरों के रिकॉर्ड नहीं हैं। ')+city+(typeof reportPeriod==='undefined'?'H1 2026':reportPeriod)+say(' city average ',' औसत ')+ '₹'+fmt(markets[city][0])+' / sq ft.',{benchmark:true,cities:[city],cap,area});
  const hits=data.filter(r=>r[0]===city&&placeMatch(r[1],locality)&&(!kind||r[2]===kind)&&(bedrooms===''||r[3]===+bedrooms)&&(!cap||r[5]<=cap*1e5)&&r[4]>=area);
  const filters={city,query:locality,kind,bhk:bedrooms,cap:cap||'',minarea:area||''};
  const summary=[city,locality,kind,bedrooms!==''?bedrooms+' BHK':'',area?'≥ '+area+' sq ft':'',cap?'≤ ₹'+cap+' L':''].filter(Boolean).join(' · ');
