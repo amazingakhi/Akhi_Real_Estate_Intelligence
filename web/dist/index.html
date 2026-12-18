@@ -1,6 +1,6 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>AREI | Delhi NCR property research</title>
 <link rel=stylesheet href=style.css><link rel=stylesheet href=design.css><link rel=stylesheet href=photos.css>
-<header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="plans">Plans</button></nav><div class=prefs><button id=language lang=hi>हिन्दी</button><button id=theme aria-label="Toggle dark mode">☾</button></div></div></header>
+<link rel=stylesheet href=broker.css><header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="desk">Broker</button><button data-tab="plans">Plans</button></nav><div class=prefs><button id=language lang=hi>हिन्दी</button><button id=theme aria-label="Toggle dark mode">☾</button></div></div></header>
 <main class=wrap><dialog id=homeDetail><div class=between><h2>Property details</h2><button id=exitHome class=outline>Close</button></div><div id=spec></div></dialog><div id=loading role=status>Loading the research archive…</div>
 <section id=overview hidden>
 <div class="sky">
@@ -30,7 +30,7 @@
 <div class="filters panel"><label>City<select id=city></select></label><label>Locality<input id=query type=search placeholder="Search sector or locality"></label><label>Bedrooms<select id=bhk><option value="">Any BHK</option></select></label><label>Max price (₹ lakh)<input type=number min=0 id=cap placeholder="No limit"></label><label>Type<select id=kind><option value="">Any type</option></select></label><label>Min area (sq ft)<input id=minarea type=number min=0 placeholder="Any size"></label><label>Sort by<select id=sort><option>Lowest price</option><option>Highest price</option><option>Largest area</option><option>Lowest rate</option></select></label><button id=clear class=link>Reset</button></div>
 <div class=between><p id=count role=status></p><div><button class=outline id=prev>Previous</button> <button class=outline id=next>Next</button></div></div>
 <div id=results class=grid></div></section>
-<section id="plans" hidden>
+<section id="desk" hidden></section><section id="plans" hidden>
 <div class=heading><div><div class=eyebrow>AREI MEMBERSHIP</div><h1>Choose your research tools</h1>
 <p>All tools are open for preview. Prices are proposed. No checkout or automatic renewal.</p></div></div>
 <div class="grid offers">
@@ -70,4 +70,4 @@
 </section>
 <dialog id=reportBox aria-label="Client report"><div class=between><button class=outline id=closeReport>Close</button><div><button class=outline id=saveReport>Download HTML</button> <button class=solid id=printReport>Print / PDF</button></div></div><div id=paper></div></dialog>
 <footer>AKHI Real Estate Intelligence · Research edition <span>Saved homes stay in this browser.</span></footer></main>
-<script defer src="research.js"></script><script defer src="locale.js"></script><script defer src="advisor.js"></script><script defer src="app.js"></script></html>
+<script defer src="research.js"></script><script defer src="locale.js"></script><script defer src="advisor.js"></script><script defer src="broker.js"></script><script defer src="app.js"></script></html>
