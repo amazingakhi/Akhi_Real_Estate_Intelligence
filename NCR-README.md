@@ -26,9 +26,9 @@ This is a local research build. Public deployment, production authentication, li
 
 Clone the feature branch with Git so later commits are available.
 
-    git clone --branch feature/delhi-ncr-markets https://github.com/amazingakhi/Akhi_Real_Estate_Intelligence.git AREI-NCR
-    cd AREI-NCR
-    code .
+    git clone --branch feature/delhi-ncr-markets https://github.com/amazingakhi/Akhi_Real_Estate_Intelligence.git AREI-Delhi-NCR
+    cd AREI-Delhi-NCR
+    code AREI-Delhi-NCR.code-workspace
 
 On Windows, open the VS Code terminal and run the following once to set up and preview.
 
