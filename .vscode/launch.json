@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AREI | Delhi NCR live preview",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "streamlit",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": { "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe" },
+      "args": ["run", "src/app.py", "--server.address=localhost", "--server.port=8501", "--server.runOnSave=true", "--server.headless=false"],
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}
