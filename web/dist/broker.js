@@ -41,6 +41,9 @@ function initDesk(){
  <p>${local?'This browser only. Clearing site data removes your work. Nothing is posted publicly.':'Private inventory and follow-ups. Refresh to see changes from your other devices.'}</p>
  <button id="addStock">+ Add property</button></div>
  <div class="metrics" id="deskTotals"></div>
+ <section id="listingBoard"><div class="between"><h2>Listing board</h2><button class="outline" id="refreshOffers">Refresh board</button></div>
+ <p>Only invited members can see approved homes. Approval does not verify price or availability.</p><p>No contact details are shared.</p>
+ <b role="status" id="boardNotice"></b><div id="boardContent"></div></section>
  <div class="columns"><div><div class="between"><h2>Inventory</h2><button class="outline" id="stockCsv">Export active CSV</button></div><div id="stockCards"></div><p>CSV includes active homes and sources only. Enquiries stay private.</p></div>
  <div><h2>Enquiries</h2><div id="requestCards"></div></div></div>
  <dialog id="entryBox" aria-labelledby="entryTitle"><form id="entryForm">
@@ -116,6 +119,7 @@ function initDesk(){
  };
  const panel=$('deskPanel'),gate=$('deskGate'),notice=$('syncNote');
  function lock(){
+  clearBoard();
   panel.hidden=true;gate.hidden=false;box.close();
   state={homes:[],requests:[]};identity='';old=null;
   $('deskUser').textContent='';$('entryFields').replaceChildren();render();
@@ -141,7 +145,7 @@ function initDesk(){
    $('transfer').hidden=local||state.homes.length>0||!old?.homes.length;
    $('copyLocal').textContent='Import browser records';$('copyLocal').dataset.ready='';
    notice.textContent=local?'Local preview only':'Online · Private';
-   $('signOutDesk').hidden=local;gate.hidden=true;panel.hidden=false
+   $('signOutDesk').hidden=local;gate.hidden=true;panel.hidden=false;refreshBoard()
   }catch{
    gate.innerHTML='<div class="sky"><h1>Broker login</h1><p>Could not connect. No changes saved.</p><button id="retryDesk">Retry</button></div>';
    $('retryDesk').onclick=loadDesk
@@ -161,7 +165,7 @@ function initDesk(){
     }
     revision=(await r.json()).revision;
    }
-   state=next;box.close();render();$('transfer').hidden=true;
+   state=next;box.close();render();refreshBoard();$('transfer').hidden=true;
    notice.textContent=local?'Local preview only':'Saved online'
   }catch{target.textContent='Could not connect. No changes saved.'}
   finally{form.inert=false;panel.inert=false;busy=false}
@@ -179,6 +183,115 @@ function initDesk(){
  const tab=document.querySelector('[data-tab="desk"]');
  tab.addEventListener('click',()=>{if(panel.hidden)loadDesk()});
  window.addEventListener('pageshow',e=>{if(e.persisted)lock()});
+ Object.assign(ui,{
+ 'Listing board':'लिस्टिंग बोर्ड','Review queue':'समीक्षा सूची','Approved homes':'मंज़ूर घर',
+ 'My submissions':'मेरी लिस्टिंग','No listings yet.':'अभी कोई लिस्टिंग नहीं है।',
+ 'Only invited members can see approved homes. Approval does not verify price or availability.':'मंज़ूर घर सिर्फ़ आमंत्रित सदस्यों को दिखेंगे। कीमत और उपलब्धता की पुष्टि खुद करें।',
+ 'Add an active property first.':'पहले एक सक्रिय प्रॉपर्टी जोड़ें।','Photo & review':'फ़ोटो और समीक्षा',
+ 'Submit for review':'समीक्षा के लिए भेजें','Choose an active home':'सक्रिय घर चुनें',
+ 'Use only a photo you can share. Avoid faces, documents and addresses.':'केवल अनुमति वाली फ़ोटो डालें। चेहरे, दस्तावेज़ और पता शामिल न करें।',
+ 'Photo (JPEG, PNG or WebP)':'फ़ोटो (JPEG, PNG या WebP)','I have permission to share this listing and photo.':'मुझे लिस्टिंग और फ़ोटो साझा करने की अनुमति है।',
+ 'Refresh board':'बोर्ड रीफ़्रेश करें','Approve':'मंज़ूर करें','Decline':'अस्वीकार करें','Withdraw':'वापस लें',
+ 'Pending':'लंबित','Approved':'मंज़ूर','Declined':'अस्वीकृत','Hidden after edit':'बदलाव के बाद छिपा हुआ',
+ 'Ask broker':'ब्रोकर से पूछें','Reply':'उत्तर दें','Waiting':'उत्तर का इंतज़ार','Check availability':'उपलब्धता पूछें','Request a visit':'विज़िट का अनुरोध','Ask about price':'कीमत पूछें',
+ 'Available':'उपलब्ध','Unavailable':'अनुपलब्ध','Visit possible':'विज़िट संभव है','Price negotiable':'कीमत पर बात हो सकती है','Fixed price':'कीमत तय है',
+ 'Cancel enquiry':'पूछताछ हटाएँ','No contact details are shared.':'संपर्क विवरण साझा नहीं किए जाते।',
+ 'Choose a valid image under 8 MB.':'8 MB से छोटी सही फ़ोटो चुनें।',
+ 'Open the private site to upload photos and send enquiries.':'फ़ोटो और पूछताछ के लिए निजी साइट खोलें।',
+ 'Open AREI':'AREI खोलें','Loading…':'लोड हो रहा है…','Could not update. Refresh and try again.':'अपडेट नहीं हुआ। रीफ़्रेश करके फिर कोशिश करें।',
+ 'Withdrawn listings lose their photo and board enquiries.':'वापस लेने पर फ़ोटो और संबंधित पूछताछ हट जाएँगी।',
+ 'Photo preview':'फ़ोटो प्रीव्यू','Select a property':'प्रॉपर्टी चुनें'
+ });
+ const boardPanel=$('listingBoard'),content=$('boardContent'),notice5=$('boardNotice');
+ let sequence=0,photo=null;
+ function clearBoard(){
+  sequence++;content.replaceChildren();notice5.textContent='';photo=null
+ }
+ const action=(op,id,text)=>`<button type="button" class="outline" data-op="${op}" data-item="${id}">${text}</button>`;
+ const menu=items=>'<select>'+items.map(v=>'<option value="'+v+'">'+v+'</option>').join('')+'</select>';
+ function card(c,data){
+  const messages=data.messages.filter(m=>m.listing===c.id);
+  const tools=[];
+  if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
+  if(c.status==='Pending'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
+  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,'Ask broker'));
+  return `<article class="offer"><img loading="lazy" alt="" src="/api/board?id=${c.id}"><div>
+  <span class="tagline">${c.fresh?c.status:'Hidden after edit'}</span><h3>${title(c)}</h3>
+  <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
+  <div class="tools">${tools.join('')}</div>
+  ${messages.map(m=>`<div class="boardMsg"><b>${m.purpose}</b> · <span>${m.answer}</span><p>${esc(m.created_at)} UTC</p><div class="tools">${m.outgoing?action('cancel',m.id,'Cancel enquiry'):menu(['Available','Unavailable','Visit possible','Price negotiable','Fixed price'])+action('reply',m.id,'Reply')}</div></div>`).join('')}</div></article>`
+ }
+ async function compress(file){
+  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('photo');
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement('canvas'),scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  for(const quality of [.82,.65,.45,.28]){
+   const blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',quality));
+   if(blob&&blob.size<=600000)return {blob,canvas}
+  }
+  throw Error('photo')
+ }
+ async function refreshBoard(){
+  clearBoard();const token=sequence;
+  if(local){
+   content.innerHTML='<p>Open the private site to upload photos and send enquiries.</p><a target="_blank" rel="noopener" href="https://arei-delhi-ncr.akhilesh-kum-9811.chatgpt.site/#broker">Open AREI</a>';return
+  }
+  notice5.textContent='Loading…';
+  try{
+   const response=await fetch('/api/board',{cache:'no-store'});
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(token!==sequence)return;
+   const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
+   const homes=active();
+   content.innerHTML=`<details id="sendOffer"><summary>Photo &amp; review</summary>
+   ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
+   <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+   <p>Use only a photo you can share. Avoid faces, documents and addresses.</p><div id="photoThumb"></div>
+   <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
+   <button id="submitCover" disabled class="solid">Submit for review</button></form>`:'<p>Add an active property first.</p>'}</details>
+   ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.fresh)):''}
+   ${group('Approved homes',data.cards.filter(c=>c.status==='Approved'&&c.fresh))}
+   ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin)))))}
+   <p>Withdrawn listings lose their photo and board enquiries.</p>`;
+   notice5.textContent='';
+   if(homes.length){
+    $('coverFile').onchange=async e=>{
+     const file=e.target.files[0];
+     photo=null;$('submitCover').disabled=true;$('photoThumb').replaceChildren();
+     try{
+      const result=await compress(file);
+      if(token!==sequence||file!==e.target.files[0])return;
+      photo=result.blob;$('photoThumb').append(result.canvas);$('submitCover').disabled=false;notice5.textContent=''
+     }catch{if(token===sequence)notice5.textContent='Choose a valid image under 8 MB.'}
+    };
+    $('photoForm').onsubmit=e=>{e.preventDefault();if(photo)changeBoard('submit',e.target.elements.home.value,'',photo)}
+   }
+  }catch{if(token===sequence)notice5.textContent='Could not update. Refresh and try again.'}
+ }
+ async function changeBoard(op,id,value,body){
+  if(busy)return;
+  busy=true;boardPanel.inert=true;notice5.textContent='Saving…';
+  const params=new URLSearchParams({op,id,value,rev:String(revision)});
+  try{
+   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1'},body});
+   if(!r.ok)throw Error();
+   await refreshBoard()
+  }catch{notice5.textContent='Could not update. Refresh and try again.'}
+  finally{busy=false;boardPanel.inert=false}
+ }
+ content.onclick=e=>{
+  const b=e.target.closest('button[data-op]');if(!b)return;
+  const {op,item}=b.dataset;
+  if(['withdraw','cancel'].includes(op)&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm delete';return}
+  changeBoard(op,item,b.parentElement.querySelector('select')?.value||'')
+ };
+ $('refreshOffers').onclick=refreshBoard;
+ const browse=document.createElement('button');browse.className='solid';browse.textContent='Listing board';
+ $('archiveTitle').parentElement.parentElement.append(browse);
+ browse.onclick=()=>{tab.click();boardPanel.scrollIntoView({block:'start'})};
  lock();
  if(location.hash==='#broker')queueMicrotask(()=>tab.click());
 }
