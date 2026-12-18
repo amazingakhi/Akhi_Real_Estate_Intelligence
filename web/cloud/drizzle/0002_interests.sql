@@ -1,0 +1,9 @@
+CREATE TABLE interests (
+ id TEXT PRIMARY KEY NOT NULL,
+ listing TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+ buyer TEXT NOT NULL,
+ purpose TEXT NOT NULL,
+ answer TEXT NOT NULL DEFAULT 'Waiting',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(listing,buyer)
+);
