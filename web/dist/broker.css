@@ -49,3 +49,13 @@
 .boardMsg{margin-top:14px;border-top:1px solid var(--edge);padding:12px 0}
 #boardNotice{color:var(--accent)}
 #archive>.heading{flex-wrap:wrap}
+#membership{margin:14px 0;padding:14px;background:var(--soft);border-radius:12px}
+#membership summary{cursor:pointer;font-weight:600;margin:10px 0}
+#join{max-width:400px}#join button{margin-top:10px}
+.filterNcr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0}
+#map6{height:310px;background-color:var(--base);background-size:40px 40px;background-image:linear-gradient(var(--edge) 1px,transparent 1px),linear-gradient(90deg,var(--edge) 1px,transparent 1px);margin:10px 0;overflow:hidden}
+#desk #map6 button{padding:0;font-size:14px}
+#map6 .pin span{background:var(--surface);box-shadow:0 2px 7px #10273b20}
+#map6 .pin.selected span{background:#0d3b50;color:white}
+#hits6{margin:16px 0}
+@media(max-width:650px){.filterNcr{grid-template-columns:1fr 1fr}#desk #map6 button{font-size:12px}#map6 button:last-child{margin-top:8px}#map6 [data-city="Greater Noida"]{margin-left:-14px}#map6{height:360px}#listingBoard{padding:12px}}
