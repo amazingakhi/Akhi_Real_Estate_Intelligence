@@ -28,7 +28,7 @@
 <article class=tile><small>HOME BUYERS</small><h2>Basic</h2><strong>Free</strong>
 <ul><li>Six city benchmarks and map</li><li>Budget and area comparison</li><li>Archive search and saved homes</li></ul><button class=outline id=basicBtn>Explore markets</button></article>
 <article class="tile featured"><small>PROPERTY RESEARCH</small><h2>Advanced</h2><strong>₹299 <small>/ month</small></strong>
-<ul><li>Everything in Basic</li><li>Compare up to three localities</li><li>Median rates and price ranges</li></ul><button id=advancedBtn>Compare localities</button></article>
+<ul><li>Everything in Basic</li><li>Budget-based locality shortlist</li><li>Compare three localities</li><li>Median rates and price ranges</li></ul><button id=advancedBtn>Compare localities</button></article>
 <article class=tile><small>BROKERS &amp; ADVISORS</small><h2>Pro</h2><strong>₹999 <small>/ month</small></strong>
 <ul><li>Everything in Advanced</li><li>Branded client reports</li><li>Print or download a report</li></ul><button class=outline id=proBtn>Create a report</button></article>
 </div>
@@ -37,14 +37,24 @@
 <div class=grid><label>Advanced subscribers<input id=advCount type=number min=0 max=1000000 value=0></label><label>Pro subscribers<input id=proCount type=number min=0 max=1000000 value=0></label><label>Monthly costs (₹)<input id=spend type=number min=0 max=1000000000 value=0></label></div>
 <p class=summary id=incomeResult aria-live=polite></p>
 </details>
+<section class="panel income">
+<div class=between><div><div class=eyebrow>OWNER WORKSPACE</div><h2>Demo follow-ups</h2></div><button class=outline id=exportDemos>Export CSV</button></div>
+<p class=note>Track conversations manually on this browser. Use an alias only. Anyone with access to this browser profile can see these entries. Clearing site data removes them.</p>
+<form id=demoForm class=demo><label>Alias<input id=alias required pattern="[A-Za-z0-9 ]{1,24}" maxlength=24 placeholder="Broker A"></label><label>Interest<select id=interest><option>Pro</option><option>Advanced</option><option>Basic</option></select></label><label>Next follow-up<input id=due type=date required max=9999-12-31></label><button class=solid>Add demo</button></form>
+<p id=demoStatus role=status class=note></p><div id=demoList></div>
+<details><summary>Demo invitation</summary><p class=note>Hi, I’m testing AREI for Gurugram brokers. I can prepare a sample locality comparison using historical asking prices, with your agency name on it. Which three sectors and home size would be useful for a five-minute demo?</p></details>
+</section>
 </section>
 <section id="lab" hidden>
 <div class=heading><div><div class=eyebrow>GURUGRAM ARCHIVE · RESEARCH PREVIEW</div><h1>Locality comparison</h1><p>Compare similar homes using historical asking prices.</p></div><button class=outline id=goPlans>View plans</button></div>
-<div class="panel research"><div class=grid id=places></div>
+<div class="panel research">
 <div class=grid><label>Property type<select id=homeType></select></label><label>Bedrooms<select id=beds></select></label><label>Target area (sq ft)<input id=target type=number min=100 max=100000 value=1200></label></div>
 </div>
+<div class="panel searchTools"><div class=between><label>Client budget (₹ lakh)<input id=limit type=number min=1 max=100000 value=150 required></label><button class=solid id=findHomes>Find matching localities</button></div>
+<p class=note>Searches archive records at or above the target area and within budget. Ranks by matching record count. Select up to three localities manually below.</p>
+<div id=matchNote role=status></div><div class=grid id=places></div></div>
 <p id=labNote class=note role=status></p><div id=stats class=grid></div>
-<p class=note>Rates use asking price divided by area. The middle 50% runs from the 25th to 75th percentile. Estimates are hidden below five records. Archive entries can include repeated homes.</p>
+<p class=note>Match counts use the budget and area. Rates use all archived homes of the selected type and bedrooms in each locality, including homes outside the budget. Rates use asking price divided by area. The middle 50% runs from the 25th to 75th percentile. Estimates are hidden below five records. Archive entries can include repeated homes.</p>
 <div class="panel income"><div class=between><div><div class=eyebrow>PRO PREVIEW</div><h2>Client report</h2></div><button class=outline id=build>Preview report</button></div>
 <div class=grid><label>Your brand<input id=agency maxlength=65 value="AREI"></label><label>Prepared for (optional)<input id=client maxlength=60 placeholder="Client initials"></label><label>Report note (optional)<input id=note maxlength=180 placeholder="e.g. Confirm carpet area on site"></label></div>
 <p class=note>Entered details stay in this tab. Reports include them. Only share with the intended recipient.</p></div>
