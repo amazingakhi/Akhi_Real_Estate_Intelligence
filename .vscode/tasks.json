@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "AREI Web Live",
+      "type": "shell",
+      "command": "python3",
+      "args": [
+        "web/preview.py",
+        "--open"
+      ],
+      "windows": {
+        "command": ".\\Start-AREI-Web.cmd",
+        "args": []
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "AREI Web Live + GitHub Sync",
+      "type": "shell",
+      "command": "python3",
+      "args": [
+        "web/preview.py",
+        "--open",
+        "--sync"
+      ],
+      "windows": {
+        "command": ".\\Start-AREI-Web.cmd",
+        "args": [
+          "--sync"
+        ]
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    }
+  ]
+}
