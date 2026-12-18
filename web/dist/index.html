@@ -1,15 +1,24 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>AREI | Delhi NCR property research</title>
-<link rel=stylesheet href=style.css>
-<header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="plans">Plans</button></nav><span class=tag>Delhi NCR</span></div></header>
-<main class=wrap><div id=loading role=status>Loading the research archive…</div>
+<link rel=stylesheet href=style.css><link rel=stylesheet href=design.css><link rel=stylesheet href=photos.css>
+<header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="plans">Plans</button></nav><div class=prefs><button id=language lang=hi>हिन्दी</button><button id=theme aria-label="Toggle dark mode">☾</button></div></div></header>
+<main class=wrap><dialog id=homeDetail><div class=between><h2>Property details</h2><button id=exitHome class=outline>Close</button></div><div id=spec></div></dialog><div id=loading role=status>Loading the research archive…</div>
 <section id=overview hidden>
-<div class=heading><div><div class=eyebrow>RESIDENTIAL RESEARCH &nbsp; / &nbsp; JAN–JUN 2026</div><h1>Delhi NCR markets</h1><p>Compare the cost of the same home across six cities.</p></div><button id=download class=outline>Download CSV</button></div>
+<div class="sky">
+<div class=eyebrow>AKHI REAL ESTATE INTELLIGENCE</div>
+<h1>Find your corner<br>of Delhi NCR.</h1>
+<p>Search the Gurugram archive or compare six city markets.</p>
+<form id=askForm><label class=askInput><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden=true><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input required maxlength=180 id=ask type=search aria-label="Ask AKHI" placeholder="3 BHK in Sector 79 under ₹2 Cr"></label><button>Ask AKHI</button></form>
+<div class=examples><button>2 BHK under 1 Cr</button><button>Noida vs Gurugram</button><button>Sector 65 rate</button></div>
+<small>Local search · Historical data · Illustrative images</small>
+</div>
+<div id=reply class=panel hidden aria-live=polite></div>
+<div class=heading><div><div class=eyebrow>RESIDENTIAL RESEARCH · JAN–JUN 2026</div><h2 class=sectionTitle>Compare city budgets</h2></div><button id=download class=outline>Download CSV</button></div>
 <div class=layout>
 <aside class=panel><div class=between><h2>Your budget</h2><button class=link id=reset>Reset</button></div>
 <label>Budget in lakh (₹)<input type=number min=1 max=100000 id=budget value=150></label>
 <div class=chips><button data-lakh=75>75 L</button><button data-lakh=100>1 Cr</button><button data-lakh=150>1.5 Cr</button><button data-lakh=200>2 Cr</button></div>
 <label>Target area (sq ft)<input type=number min=100 max=100000 step=1 id=area value=1200></label>
-<label>Compare cities<select id=group><option value="">All six cities</option><option>Within budget</option></select></label>
+<label>Compare cities<select id=group><option value="">All six cities</option><option value="Within budget">Within budget</option></select></label>
 <div class=summary aria-live=polite id=summary></div>
 </aside>
 <article class=panel><div class=between><h2>Estimated cost</h2><div class=switch><button id=bars class=on>Compare</button><button id=map>Map</button></div></div>
@@ -18,7 +27,7 @@
 <div class=heading><div><h2>City benchmarks</h2><p>Price per square foot and annual change</p></div></div><div id=benchmarks class=grid></div>
 </section>
 <section id=archive hidden><div class=heading><div><div class=eyebrow>PROPERTY RESEARCH</div><h1 id=archiveTitle>Listing archive</h1><p id=coverage></p></div></div>
-<div class="filters panel"><label>City<select id=city></select></label><label>Locality<input id=query type=search placeholder="Search sector or locality"></label><label>Bedrooms<select id=bhk><option value="">Any BHK</option></select></label><label>Max price (₹ lakh)<input type=number min=0 id=cap placeholder="No limit"></label><label>Sort by<select id=sort><option>Lowest price</option><option>Highest price</option><option>Largest area</option><option>Lowest rate</option></select></label><button id=clear class=link>Reset</button></div>
+<div class="filters panel"><label>City<select id=city></select></label><label>Locality<input id=query type=search placeholder="Search sector or locality"></label><label>Bedrooms<select id=bhk><option value="">Any BHK</option></select></label><label>Max price (₹ lakh)<input type=number min=0 id=cap placeholder="No limit"></label><label>Type<select id=kind><option value="">Any type</option></select></label><label>Min area (sq ft)<input id=minarea type=number min=0 placeholder="Any size"></label><label>Sort by<select id=sort><option>Lowest price</option><option>Highest price</option><option>Largest area</option><option>Lowest rate</option></select></label><button id=clear class=link>Reset</button></div>
 <div class=between><p id=count role=status></p><div><button class=outline id=prev>Previous</button> <button class=outline id=next>Next</button></div></div>
 <div id=results class=grid></div></section>
 <section id="plans" hidden>
@@ -61,4 +70,4 @@
 </section>
 <dialog id=reportBox aria-label="Client report"><div class=between><button class=outline id=closeReport>Close</button><div><button class=outline id=saveReport>Download HTML</button> <button class=solid id=printReport>Print / PDF</button></div></div><div id=paper></div></dialog>
 <footer>AKHI Real Estate Intelligence · Research edition <span>Saved homes stay in this browser.</span></footer></main>
-<script src=app.js defer></script><script src="research.js" defer></script></html>
+<script defer src="research.js"></script><script defer src="locale.js"></script><script defer src="advisor.js"></script><script defer src="app.js"></script></html>
