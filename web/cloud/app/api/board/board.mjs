@@ -1,0 +1,83 @@
+const privacy={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+const send=(data,status=200)=>Response.json(data,{status,headers:privacy});
+const fail=(status=409)=>send({error:status},status);
+// Compare to the current property, so editing, pausing or deleting it hides the card.
+const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes') j
+  WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active')`;
+const key=id=>'listing/'+id+'.jpg';
+const fields=['city','place','kind','beds','area','price','date'];
+const allowed=['Check availability','Request a visit','Ask about price'];
+const responses=['Available','Unavailable','Visit possible','Price negotiable','Fixed price'];
+export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
+ const actor=req.headers.get('oai-authenticated-user-id');
+ if(!actor)return fail(401);
+ const admin=!!AREI_REVIEWER && req.headers.get('oai-authenticated-user-email')?.toLowerCase()===AREI_REVIEWER.toLowerCase();
+ const sql=(q,...args)=>DB.prepare(q).bind(...args);
+ const url=new URL(req.url),id=url.searchParams.get('id'),op=url.searchParams.get('op');
+ const updated=async stmt=>(await stmt.run()).meta.changes===1?send({ok:true}):fail();
+ try{
+  if(req.method==='GET'){
+   if(id){
+    const row=await sql(`SELECT id FROM listings l WHERE l.id=? AND
+     (broker=? OR (?=1 AND status='Pending' AND ${current}) OR (status='Approved' AND ${current}))`,id,actor,+admin).first();
+    if(!row)return fail(404);
+    const image=await BUCKET.get(key(row.id));
+    return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
+   }
+   const rows=await sql(`SELECT id,broker=? AS mine,status,snapshot,created_at,${current} AS fresh
+     FROM listings l WHERE broker=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
+     ORDER BY created_at DESC LIMIT 250`,actor,actor,+admin).all();
+   const cards=rows.results.map(({snapshot,...r})=>{
+    const h=JSON.parse(snapshot);
+    return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
+   });
+   const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing
+     FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
+     AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
+   return send({admin,cards,messages:messages.results})
+  }
+  if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
+    (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
+  if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='submit'){
+   if(req.headers.get('content-type')!=='image/jpeg'||Number(req.headers.get('content-length'))>600000)return fail(415);
+   const row=await sql(`SELECT j.value AS snapshot FROM broker_desks d,json_each(d.payload,'$.homes') j
+     WHERE d.owner_id=? AND json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.status')='Active'
+     AND d.revision=? AND NOT EXISTS(SELECT 1 FROM listings WHERE broker=? AND home=?)`,
+     actor,id,Number(url.searchParams.get('rev')),actor,id).first();
+   if(!row)return fail();
+   const bytes=new Uint8Array(await req.arrayBuffer());
+   if(bytes.length>600000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return fail(415);
+   const token=crypto.randomUUID();
+   await BUCKET.put(key(token),bytes,{httpMetadata:{contentType:'image/jpeg'}});
+   try{
+    await sql("INSERT INTO listings(id,broker,home,snapshot,status) VALUES(?,?,?,?,'Pending')",token,actor,id,row.snapshot).run();
+   }catch{await BUCKET.delete(key(token));return fail()}
+   return send({ok:true})
+  }
+  if(op==='withdraw'){
+   const owned=await sql('SELECT id FROM listings WHERE broker=? AND id=?',actor,id).first();
+   if(!owned)return fail(403);
+   
+   const gone=await sql('DELETE FROM listings WHERE broker=? AND id=?',actor,id).run();
+   if(!gone.meta.changes)return fail();
+   await BUCKET.delete(key(id));return send({ok:true})
+  }
+  if(op==='approve'||op==='decline'){
+   if(!admin)return fail(403);
+   return await updated(sql(`UPDATE listings AS l SET status=? WHERE id=? AND status='Pending' AND ${current}`,op==='approve'?'Approved':'Declined',id))
+  }
+  const value=url.searchParams.get('value');
+  if(op==='ask'&&allowed.includes(value)){
+   return await updated(sql(`INSERT OR IGNORE INTO interests(id,listing,buyer,purpose)
+    SELECT ?,l.id,?,? FROM listings l WHERE l.id=? AND l.broker<>? AND l.status='Approved' AND ${current}`,
+    crypto.randomUUID(),actor,value,id,actor))
+  }
+  if(op==='reply'&&responses.includes(value)){
+   return await updated(sql(`UPDATE interests SET answer=? WHERE id=? AND listing IN
+    (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})`,value,id,actor))
+  }
+  if(op==='cancel')return await updated(sql('DELETE FROM interests WHERE buyer=? AND id=?',actor,id));
+  return fail(400)
+ }catch{return fail(503)}
+}
