@@ -25,3 +25,11 @@
 #desk .empty{padding:24px 0;border-top:1px solid var(--edge);margin-top:14px}
 @media(max-width:900px){#desk .columns{grid-template-columns:1fr}.top{gap:12px}nav{gap:0}}
 @media(max-width:760px){nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav button{font-size:11px;overflow-wrap:anywhere}#desk .metrics{gap:6px}#desk .metrics div{padding:10px;font-size:12px}#desk .metrics span{font-size:12px}#desk .columns>div{padding:14px}#desk .sky{padding:20px}#desk form>div{gap:10px}}
+#desk .accountLine,#transfer{background:var(--surface);border:1px solid var(--edge);border-radius:16px;padding:16px;margin-bottom:14px}
+#desk .accountLine{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#desk .accountLine .tools{align-items:center;margin:0}
+#desk a{display:inline-block;color:var(--accent);font-weight:600;font-size:14px;padding:10px}
+#desk a[hidden],#desk [hidden]{display:none!important}
+#desk .sky a{margin-top:18px;background:var(--pop);color:#082433;text-decoration:none;border-radius:9px;padding:13px 20px}
+#syncNote{display:block;color:var(--accent);font-size:14px}
+#copyLocal{margin-top:12px}
