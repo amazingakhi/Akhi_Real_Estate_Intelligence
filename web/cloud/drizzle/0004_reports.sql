@@ -1,0 +1,6 @@
+CREATE TABLE market_reports (
+ period TEXT PRIMARY KEY NOT NULL,
+ source TEXT NOT NULL,
+ rates TEXT NOT NULL,
+ recorded TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
