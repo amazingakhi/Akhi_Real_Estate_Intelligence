@@ -85,3 +85,16 @@
 .reviewGroup article div{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
 .reviewGroup img{display:block;max-width:100%;max-height:360px;margin-bottom:12px;border-radius:12px}
 @media(max-width:1080px){header .top{flex-wrap:wrap;gap:8px}header .prefs{gap:4px}.prefs button{padding:4px;font-size:13px}.reviewStats{grid-template-columns:1fr 1fr}.reviewStats div{padding:12px}}
+
+#inbox12{scroll-margin-top:24px;background:var(--base);border-radius:16px;padding:18px;margin:16px 0}
+#inbox12 h3{margin:0 0 6px}
+#inbox12 .tools{align-items:end}
+#inbox12 [aria-pressed=true]{background:#115c54;color:#fff;border-color:#115c54}
+#inbox12 input,#inbox12 select{width:100%;min-width:0;font-size:16px}
+#inbox12 label{min-width:0;max-width:100%}
+.threads12{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:14px}
+.thread12{background:var(--surface);border:1px solid var(--edge);border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.thread12 h4{font-size:18px;margin:12px 0 0}
+.thread12 .between b{color:var(--accent)}
+.thread12 .slot12{color:var(--accent);background:var(--soft);padding:10px;border-radius:8px}
+@media(max-width:600px){#inbox12{padding:12px}#inbox12 .tools button{font-size:14px;padding:9px}.thread12{padding:12px}}
