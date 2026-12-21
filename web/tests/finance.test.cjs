@@ -28,3 +28,28 @@ for(const [,p,t,b,a,y] of unique){
 }
 errors.sort((a,b)=>a-b);
 console.log('All calculator checks passed. Unique rows, leave-one-out coverage and median absolute percentage error:',unique.length,errors.length,(errors[Math.floor((errors.length-1)/2)]+errors[Math.floor(errors.length/2)])/2)
+
+// Phase 11 reuses the calculator for individual archive records.
+const compareSource=fs.readFileSync(path.join(base,'app.js'),'utf8');
+const comparisonLoan=vm.runInNewContext(compareSource.slice(compareSource.indexOf('function comparisonLoan'),compareSource.indexOf('function initShortlist'))+';comparisonLoan',{analyseHome});
+const row=['Gurugram','Test','Flat',2,1000,10000000];
+const normal=comparisonLoan(row,20,8.5,20);
+assert.equal(Math.round(normal.emi),69426);
+assert.equal(normal.unit,10000);
+assert.equal(normal.total,10000000+loan.interest);
+assert.equal(comparisonLoan(row,100,8.5,20).emi,0);
+assert.equal(comparisonLoan(row,0,0,10).interest,0);
+assert.throws(()=>comparisonLoan(row,20,8.5,0));
+const context={document:{addEventListener(){}},page:0};
+const imageFor=vm.runInNewContext(fs.readFileSync(path.join(base,'advisor.js'),'utf8')+';photo',context);
+for(let p=0;p<24;p++){
+ context.page=p;
+ const urls=new Set();
+ for(let slot=0;slot<12;slot++){
+  const entry={idx:p*12+slot},card=imageFor(entry,slot);
+  assert.equal(card,imageFor(entry));
+  urls.add(card.match(/photo-([\w-]+)\?/)[1]);
+ }
+ assert.equal(urls.size,12)
+}
+console.log('Comparison and distinct archive photo checks passed');
