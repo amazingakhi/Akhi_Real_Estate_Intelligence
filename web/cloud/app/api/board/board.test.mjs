@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0008_visits'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -76,3 +76,36 @@ assert.equal((await call('broker','withdraw',id)).status,200);
 assert.equal(pics.size,0);
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM interests').get().n,0);
 console.log('Board lifecycle passed');
+
+// Self-service flow. No admin action is needed for the seller or buyer.
+db.prepare("INSERT INTO arei_profiles(actor,nickname,interest) VALUES ('owner','Owner','Sell')").run();
+db.prepare("INSERT INTO broker_desks(owner_id,revision,payload) VALUES('owner',1,?)").run(payload());
+async function direct(u,op,id,data){
+ return board(new Request('https://arei.test/api/board?'+new URLSearchParams({op,id,rev:1}),{
+  method:op==='thread'?'GET':'POST',headers:{'oai-authenticated-user-id':u,'oai-authenticated-user-email':u+'@example.test','x-arei-board':'1','x-arei-direct':'1','content-type':op==='submit'?'image/jpeg':'application/json'},
+  body:op==='submit'?new Uint8Array([255,216,255,0,255,217]):JSON.stringify(data)}),env)
+}
+assert.equal((await direct('owner','submit',home.id)).status,200);
+const listed=(await read('buyer')).cards[0];
+assert.equal(listed.direct,1);
+assert.equal(listed.status,'Approved');
+assert.equal((await call('buyer','ask',listed.id,'Ask about price')).status,200);
+const mid=(await read('buyer')).messages[0].id;
+assert.equal((await direct('other','chat',mid,{text:'hello'})).status,409);
+assert.equal((await direct('buyer','chat',mid,{text:'What is included?'})).status,200);
+assert.equal((await direct('owner','chat',mid,{text:'Parking'})).status,200);
+assert.equal((await direct('admin','thread',mid)).status,404);
+assert.equal((await (await direct('buyer','thread',mid)).json()).length,2);
+const price={price:8300000};
+assert.equal((await direct('buyer','reportSale',mid,price)).status,409);
+assert.equal((await direct('owner','reportSale',mid,price)).status,200);
+assert.equal((await direct('owner','confirmSale',mid,price)).status,409);
+assert.equal((await direct('buyer','confirmSale',mid,{price:8300001})).status,409);
+assert.equal((await direct('buyer','confirmSale',mid,price)).status,200);
+assert.equal((await direct('buyer','confirmSale',mid,price)).status,409);
+assert.equal((await read('buyer')).cards.length,0);
+assert.equal((await read('other')).sales.length,0);
+assert.equal((await read('other')).totals,undefined);
+assert.deepEqual((await read('admin')).totals,{deals:1,volume:8300000});
+assert.equal((await read('owner')).sales.length,1);
+console.log('Direct listing, private chat, bilateral sale reports and aggregate totals passed');
