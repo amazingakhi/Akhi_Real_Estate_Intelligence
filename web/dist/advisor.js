@@ -75,6 +75,7 @@ function homeCard(r){
  return '<article class="tile listing">'+photo(r)+'<div class="body"><small>'+esc(r[0])+' · #'+(r.idx+1)+'</small><h2>'+esc(r[1])+'</h2><strong>'+lakh(r[5])+'</strong><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><div class="between"><button class="action" data-open="'+r.idx+'">View details</button><button class="outline" data-save="'+r.idx+'">'+(saved.has(r.key)?'Remove':'Save')+'</button></div></div></article>'
 }
 function openRecord(r){
+ $('spec').dataset.record=r.idx;
  $('spec').innerHTML=photo(r)+'<h2>'+esc(r[1])+', '+esc(r[0])+'</h2><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><h2>'+lakh(r[5])+'</h2><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><small>'+esc(r[6]||'Archive')+' · '+esc(r[7]||'Undated')+' · #'+(r.idx+1)+'</small><p>Historical asking price. Availability is unconfirmed. Image is illustrative.</p>';
  $('homeDetail').showModal()
 }
