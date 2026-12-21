@@ -98,3 +98,14 @@
 .thread12 .between b{color:var(--accent)}
 .thread12 .slot12{color:var(--accent);background:var(--soft);padding:10px;border-radius:8px}
 @media(max-width:600px){#inbox12{padding:12px}#inbox12 .tools button{font-size:14px;padding:9px}.thread12{padding:12px}}
+
+#desk #chat13{width:min(580px,95vw);max-height:88dvh;overflow:auto}
+#chatLog{max-height:32dvh;overflow:auto;padding:12px;background:var(--base);border-radius:14px}
+#chatLog article{border:1px solid var(--edge);border-radius:14px;padding:10px;margin:8px 0;background:var(--surface);overflow-wrap:anywhere;width:88%}
+#chatLog .mine13{background:var(--soft);margin-left:auto}
+#chat13 form{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:14px 0}
+#chat13 label{flex:1;min-width:min(180px,100%)}
+#chat13 input{width:100%;font-size:16px}
+#chat13 summary,.guide13 summary{cursor:pointer;color:var(--accent);font-weight:700}
+.guide13{padding:16px;border:1px solid var(--edge);margin:14px 0;border-radius:14px}
+#fee13{display:block;max-width:220px}
