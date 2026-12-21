@@ -1,0 +1,8 @@
+CREATE TABLE saved_cases (
+ id TEXT PRIMARY KEY NOT NULL,
+ account TEXT NOT NULL,
+ label TEXT NOT NULL,
+ inputs TEXT NOT NULL,
+ saved TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(account,label)
+);
