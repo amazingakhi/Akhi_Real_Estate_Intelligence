@@ -228,22 +228,71 @@ function initDesk(){
   }else if(data.role==='Pending')place.innerHTML+='<p>Request pending</p>';
  }
  let searchCity='',searchPlace='',maxPrice='',bedrooms='';
+ Object.assign(ui,{
+  'Watch this budget':'बजट अलर्ट लगाएँ','Show matches':'मिलते घर देखें','Stop alert':'अलर्ट हटाएँ',
+  'Enter a positive budget':'सही बजट लिखें','New matches':'नए विकल्प','Checked':'आखिरी जाँच',
+  'Matches':'विकल्प','Lowest ask':'न्यूनतम माँग','Listing photo':'प्रॉपर्टी की फ़ोटो',
+  'Admin-approved broker':'प्रशासक से मंज़ूर ब्रोकर','Owner listing':'साइट मालिक की लिस्टिंग',
+  'Only AREI account approval. Check credentials independently.':'सिर्फ़ AREI खाते को मंज़ूरी मिली है। दस्तावेज़ खुद जाँचें।',
+  'This browser checks every 2 minutes while the board is visible and idle.':'इस ब्राउज़र में बोर्ड खुला हो और आप कोई बदलाव न कर रहे हों तो हर दो मिनट पर जाँच होती है।'
+ });
+ const matches=(c,w)=>(!w.city||c.city===w.city)&&c.place.toLowerCase().includes(w.place.toLowerCase().trim())&&
+   (!w.max||c.price<=Number(w.max)*100000)&&(!w.beds||c.beds==w.beds);
+ let lastAccount='';
  function searchBoard(data){
+  if(lastAccount!==identity){searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity}
+  const watchKey='arei.budget.1.'+identity;
+  let watch=null;
+  try{
+   const a=JSON.parse(localStorage.getItem(watchKey));
+   if(a&&typeof a.place==='string'&&Array.isArray(a.seen)&&Number(a.max)>0&&(!a.city||Object.hasOwn(points,a.city)))watch=a
+  }catch{}
+  const checked=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   const approved=data.cards.filter(c=>c.fresh&&c.status==='Approved');
   const zone=$('approvedSearch');
   zone.innerHTML=`<h3>Search approved homes</h3><p>Only homes checked in the last 30 days are shown.</p>
   <div class="filterNcr"><label><span>City</span><select id="region6"><option value="">All cities</option>${Object.keys(points).map(city=>'<option value="'+city+'">'+city+'</option>').join('')}</select></label>
   <label><span>Locality</span><input id="place6" type="search" maxlength="65"></label>
   <label><span>Maximum ₹ lakh</span><input id="price6" type="number" min="0" step="any"></label>
-  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set(approved.map(c=>c.beds))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label></div>
+  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set([1,2,3,4,5,...approved.map(c=>Number(c.beds)),Number(watch?.beds),Number(bedrooms)].filter(Boolean))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label></div>
+  <div class="watch10"><div class="tools"><button type="button" id="watch10" class="solid">Watch this budget</button>
+   <span><span>Checked</span> · ${checked} IST</span></div>
+   <div role="status" id="alerts10"></div><small>This browser checks every 2 minutes while the board is visible and idle.</small></div>
   <div class="geo" id="map6"></div><p>City markers are approximate. Select a city to filter homes.</p><div id="street6"></div><div class="offers" id="hits6"></div>`;
   $('region6').value=searchCity;$('place6').value=searchPlace;$('price6').value=maxPrice;$('beds6').value=bedrooms;
+  const filters=()=>({city:searchCity,place:searchPlace,max:maxPrice,beds:bedrooms});
+  const ids=w=>approved.filter(c=>matches(c,w)).map(c=>c.id);
+  const alertBox=$('alerts10');
+  function showWatch(){
+   alertBox.replaceChildren();
+   if(!watch)return;
+   const count=ids(watch).filter(id=>!watch.seen.includes(id)).length;
+   alertBox.innerHTML=`<p>${esc(watch.city||'NCR')} · ${esc(watch.place)} ${watch.beds?esc(watch.beds)+' BHK · ':''}≤ ${lakh(Number(watch.max)*100000)} · <b><span>New matches</span> ${count}</b></p>
+    <div class="tools"><button class="outline" id="matches10">Show matches</button><button class="outline" id="stop10">Stop alert</button></div>`;
+   $('matches10').onclick=()=>{
+    $('region6').value=watch.city;$('place6').value=watch.place;$('price6').value=watch.max;$('beds6').value=watch.beds;
+    draw();watch.seen=ids(watch);persist();$('street6').scrollIntoView({block:'center'})
+   };
+   $('stop10').onclick=()=>{watch=null;persist()}
+  }
+  function persist(){
+   try{if(watch)localStorage.setItem(watchKey,JSON.stringify(watch));else localStorage.removeItem(watchKey);showWatch()}
+   catch{alertBox.textContent='Browser storage unavailable.'}
+  }
+  $('watch10').onclick=()=>{
+   draw();
+   if(!(Number(maxPrice)>0)) {alertBox.textContent='Enter a positive budget';$('price6').focus();return}
+   watch={...filters(),seen:ids(filters())};persist()
+  };
+  showWatch();
   function draw(){
    searchCity=$('region6').value;searchPlace=$('place6').value;maxPrice=$('price6').value;bedrooms=$('beds6').value;
-   const list=approved.filter(c=>c.place.toLowerCase().includes(searchPlace.toLowerCase().trim())&&(!maxPrice||c.price<=maxPrice*100000)&&(!bedrooms||c.beds==bedrooms));
+   const list=approved.filter(c=>matches(c,{...filters(),city:''}));
    $('map6').innerHTML=Object.entries(points).map(([city,[lat,lng]])=>`<button class="pin ${searchCity===city?'selected':''}" data-city="${city}" aria-pressed="${searchCity===city}" style="left:${17+(lng-77.0263)*130}%;top:${14+(28.6791-lat)*245}%"><span>${city} · ${list.filter(h=>h.city===city).length}</span></button>`).join('');
    $('street6').innerHTML=searchCity?'<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=12/'+points[searchCity].join('/')+'">Street map</a>':'';
-   $('hits6').innerHTML=list.filter(c=>!searchCity||c.city===searchCity).sort((a,b)=>a.price-b.price).map(c=>card(c,data)).join('')||'<p>No matches</p>';
+   const found=list.filter(c=>!searchCity||c.city===searchCity).sort((a,b)=>a.price-b.price);
+   $('street6').insertAdjacentHTML('afterbegin',`<b>${esc(searchCity||'NCR')}</b> · <span>Matches</span> ${found.length} ${found.length?' · <span>Lowest ask</span> '+lakh(found[0].price):''} `);
+   $('hits6').innerHTML=found.map(c=>card(c,data)).join('')||'<p>No matches</p>';
   }
   zone.querySelector('.filterNcr').oninput=draw;
   $('map6').onclick=e=>{const b=e.target.closest('[data-city]');if(b){$('region6').value=searchCity===b.dataset.city?'':b.dataset.city;draw()}};
@@ -258,7 +307,10 @@ function initDesk(){
   if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
   if(c.status==='Pending'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
   if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,'Ask broker'));
-  return `<article class="offer"><img loading="lazy" alt="" src="/api/board?id=${c.id}"><div>
+  return `<article class="offer"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
+  <small>Listing photo</small>
+  <details class="profile10"><summary>${c.approvedBroker?'Admin-approved broker':'Owner listing'}</summary>
+  <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Only AREI account approval. Check credentials independently.</small></details>
   <span class="tagline">${c.fresh?c.status:'Hidden or expired'}</span><h3>${title(c)}</h3>
   <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
   <div class="tools">${tools.join('')}</div>
@@ -292,7 +344,7 @@ function initDesk(){
    content.innerHTML=`<div id="membership"></div><details id="sendOffer"><summary>Photo &amp; review</summary>
    ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-   <p>Use only a photo you can share. Avoid faces, documents and addresses.</p><div id="photoThumb"></div>
+   <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
    <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
    <button id="submitCover" disabled class="solid">Submit for review</button></form>`:'<p>Add an active property first.</p>'}</details>
    ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.fresh)):''}
