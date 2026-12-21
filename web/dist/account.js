@@ -39,7 +39,7 @@ function initAccount(){
    $('nickname').value=a.profile?.nickname||'';
    $('interest').value=a.profile?.interest||'Buy';
    $('registerBtn').textContent=a.profile?'Save profile':'Register';
-   if(values)$('accountNote').textContent='Profile saved';
+   if(values){$('accountNote').textContent='Profile saved';window.dispatchEvent(new Event('profile13'))}
    return a
   }catch(e){
    if(ticket!==seq)return;
@@ -49,7 +49,11 @@ function initAccount(){
    $('signIn').hidden=false;form.hidden=true
   }finally{if(ticket===seq)form.inert=false}
  }
- $('accountBtn').onclick=()=>{modal.showModal();loadAccount()};
+ $('accountBtn').onclick=async()=>{
+  const selling=$('accountBtn').dataset.sell;delete $('accountBtn').dataset.sell;
+  modal.showModal();const a=await loadAccount();
+  if(selling&&a&&modal.open)$('interest').value='Sell'
+ };
  $('closeAccount').onclick=()=>modal.close();
  form.onsubmit=e=>{e.preventDefault();if(!form.inert)loadAccount({nickname:$('nickname').value.trim(),interest:$('interest').value})};
  const action=(type,id,yes,no)=>[yes,no].map((pair,i)=>`<button class="${i?'outline':'solid'}" data-review="${type}" data-id="${id}" data-op="${pair[0]}">${pair[1]}</button>`).join('');
@@ -69,7 +73,16 @@ function initAccount(){
     group('Broker requests',applicants.map(x=>`<article><b>${esc(x.agency)}</b> · ${esc(x.requested)} UTC<div>${action('board',x.ticket,['grant','Grant access'],['deny','Decline'])}</div></article>`))+
     group('Property reviews',homes.map(x=>`<article><img loading="lazy" src="/api/board?id=${x.id}" alt="Listing photo"><b>${esc(x.city)} · ${esc(x.place)}</b><p>${esc(x.kind)} · ${esc(x.beds)} BHK · ${fmt(x.area)} sq ft · ${lakh(x.price)}</p><p>Only approve actual property photos.</p><div>${action('board',x.id,['approve','Approve'],['decline','Decline'])}</div></article>`))+
     group('Plan requests',p.pending.map(x=>`<article><b>${esc(x.requested)}</b> · #${esc(x.ticket.slice(0,8))} · ${esc(x.submitted)} UTC<div>${action('plans',x.ticket,['approve','Approve 30 days'],['decline','Decline'])}</div></article>`));
-   status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Approved homes</span> '+b.cards.filter(x=>x.fresh&&x.status==='Approved').length+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
+   root.insertAdjacentHTML('afterbegin',`<section class="panel guide13"><h2>Marketplace activity</h2>
+    <p>Active listings only · Counts update on refresh</p>
+    <div class="reviewStats">${[['Active listings',b.activity.active],['Buyers who enquired',b.activity.buyers],['Buyers who messaged',b.activity.chatting],['Confirmed visits',b.activity.visits]].map(([label,n])=>'<div><span>'+label+'</span><strong>'+fmt(n)+'</strong></div>').join('')}</div>
+    <h2>Commission preview</h2>
+    <p>${b.totals.deals} mutually reported sales · ₹${fmt(b.totals.volume)} total reported value</p>
+    <label>Example seller fee (%)<input id="fee13" type="number" min="0" max="100" step="0.01" placeholder="Enter a rate"></label>
+    <p id="estimate13" role="status"></p><b>Collected through AREI · ₹0</b>
+    <p>Planning only. Reports are unverified. No charges, invoices or payouts are enabled.</p></section>`);
+   $('fee13').oninput=()=>{const el=$('fee13');$('estimate13').textContent=el.value&&el.validity.valid?'Estimated fee · ₹'+fmt(Math.round(b.totals.volume*el.valueAsNumber/100)):''};
+   status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Active listings</span> '+b.activity.active+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
   }catch(e){if(token===revision)status.textContent=e.message==='403'?'Admin access required.':'Could not load reviews. Refresh to retry.'}
  }
  root.onclick=async e=>{
