@@ -36,7 +36,9 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     const h=JSON.parse(snapshot);
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
-   const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing
+   const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
+     i.visit_at,i.visit_state,json_extract(l.snapshot,'$.city') AS city,
+     json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
@@ -91,8 +93,31 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     SELECT ?,l.id,?,? FROM listings l WHERE l.id=? AND l.broker<>? AND l.status='Approved' AND ${current}`,
     crypto.randomUUID(),actor,value,id,actor))
   }
+  // Keep the exact UTC slot in the update condition so a stale tab cannot confirm another visit.
+  if(['propose','acceptVisit','declineVisit','cancelVisit'].includes(op)){
+   if(!value||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(value))return fail(400);
+   const when=Date.parse(value);
+   if(!Number.isFinite(when)||new Date(when).toISOString()!==value)return fail(400);
+   const future=when-Date.now();
+   if(op==='propose'){
+    if(!canList)return fail(403);
+    if(future<=0||future>30*86400000)return fail(400);
+    return await updated(sql(`UPDATE interests SET visit_at=?,visit_state='Proposed',answer='Visit possible'
+      WHERE id=? AND purpose='Request a visit' AND (visit_state NOT IN ('Confirmed','Proposed') OR julianday(visit_at)<=julianday('now'))
+      AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})`,value,id,actor))
+   }
+   if(future<=0)return fail();
+   if(op==='cancelVisit'){
+    return await updated(sql(`UPDATE interests SET visit_state='Cancelled' WHERE id=? AND visit_at=?
+     AND visit_state IN ('Proposed','Confirmed') AND listing IN (SELECT id FROM listings l
+      WHERE (l.broker=? OR interests.buyer=?) AND status='Approved' AND ${current})`,id,value,actor,actor))
+   }
+   return await updated(sql(`UPDATE interests SET visit_state=? WHERE id=? AND buyer=? AND visit_at=?
+    AND visit_state='Proposed' AND listing IN (SELECT id FROM listings l WHERE status='Approved' AND ${current})`,
+    op==='acceptVisit'?'Confirmed':'Declined',id,actor,value))
+  }
   if(op==='reply'&&responses.includes(value)){
-   return await updated(sql(`UPDATE interests SET answer=? WHERE id=? AND listing IN
+   return await updated(sql(`UPDATE interests SET answer=? WHERE id=? AND (visit_state NOT IN ('Proposed','Confirmed') OR julianday(visit_at)<=julianday('now')) AND listing IN
     (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})`,value,id,actor))
   }
   if(op==='cancel')return await updated(sql('DELETE FROM interests WHERE buyer=? AND id=?',actor,id));
