@@ -71,12 +71,30 @@ function interpret(text,data,markets){
 document.addEventListener('error',e=>{
  if(e.target.matches?.('.pic img'))e.target.parentElement.classList.add('missing')
 },true);
-function photo(r){
- const src=r.idx%2?'1589829973523-e4ddcbbd40e7':'1715870251827-370ee823cab1';
- return '<div class="pic"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://images.unsplash.com/photo-'+src+'?auto=format&amp;fit=crop&amp;w=800&amp;q=78"><span>Gurugram skyline · Area photo only</span></div>'
+// Each archive page uses a permutation of 12 distinct city views.
+// The selected record keeps its assigned image when the detail dialog opens.
+const cityViews=[
+ '1775582336512-8d79600fa7d5', // https://unsplash.com/photos/apartment-buildings-under-a-cloudy-sky-vGV8U2CuA-8
+ '1643194928486-f215bfb93fe7', // https://unsplash.com/photos/the-sun-is-setting-over-a-city-skyline-o1uiJqoFRdM
+ '1787303278832-4b952a3c5183', // https://unsplash.com/photos/apartment-buildings-overlooking-green-railway-corridor-x2i-8elwwjo
+ '1644777824525-9ac417a0674e', // https://unsplash.com/photos/a-couple-of-tall-buildings-sitting-next-to-each-other-sLCYuVx0TqA
+ '1514392181188-8f5d54262fa5', // https://unsplash.com/photos/buildings-and-road-lights-during-nighttime-e27tbyMyCJU
+ '1715870251827-370ee823cab1', // https://unsplash.com/photos/a-group-of-tall-buildings-in-a-city-ASyIRHeFHjM
+ '1736885054686-de2f53b72c12', // https://unsplash.com/photos/a-view-of-a-city-at-night-with-the-moon-in-the-sky-N9Mv4ifmtio
+ '1664283269262-2d65841c4f91', // https://unsplash.com/photos/an-aerial-view-of-a-city-5z2JuLSFF_Q
+ '1589829973523-e4ddcbbd40e7', // https://unsplash.com/photos/city-skyline-under-blue-and-orange-sky-during-sunset-SCnQIUbtFIk
+ '1666116013099-3afd217a1d5f', // https://unsplash.com/photos/a-building-with-many-lights-4JnpQ06s6Lc
+ '1667330353574-2df2706f15a1', // https://unsplash.com/photos/a-highway-at-night-8bS5-X6FT14
+ '1578422003301-3a527c537bad', // https://unsplash.com/photos/a-sunset-over-buildings-210qs6a3HTU
+];
+const viewSlots=new Map();
+function photo(r,slot){
+ if(Number.isInteger(slot))viewSlots.set(r.idx,(slot*[1,5,7,11][page%4]+page*5)%cityViews.length);
+ const src=cityViews[viewSlots.get(r.idx)??0];
+ return '<div class="pic"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://images.unsplash.com/photo-'+src+'?auto=format&amp;fit=crop&amp;w=800&amp;q=78"><span>Gurugram city view · Not property photo</span></div>'
 }
-function homeCard(r){
- return '<article class="tile listing">'+photo(r)+'<div class="body"><small>'+esc(r[0])+' · #'+(r.idx+1)+'</small><h2>'+esc(r[1])+'</h2><strong>'+lakh(r[5])+'</strong><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><div class="between"><button class="action" data-open="'+r.idx+'">View details</button><button class="outline" data-save="'+r.idx+'">'+(saved.has(r.key)?'Remove':'Save')+'</button></div></div></article>'
+function homeCard(r,slot){
+ return '<article class="tile listing">'+photo(r,slot)+'<div class="body"><small>'+esc(r[0])+' · #'+(r.idx+1)+'</small><h2>'+esc(r[1])+'</h2><strong>'+lakh(r[5])+'</strong><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><div class="between"><button class="action" data-open="'+r.idx+'">View details</button><button class="outline" data-save="'+r.idx+'">'+(saved.has(r.key)?'Remove':'Save')+'</button></div></div></article>'
 }
 function openRecord(r){
  $('spec').dataset.record=r.idx;
