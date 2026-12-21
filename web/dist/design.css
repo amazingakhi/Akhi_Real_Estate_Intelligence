@@ -86,3 +86,25 @@ body:has(#financeBox[open]){overflow:hidden}
 #caseList article div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:8px 0;border-bottom:1px solid var(--edge)}
 #caseList footer{margin:10px 0 0;padding:0;border:0;display:flex;justify-content:flex-start}
 #reviewPlans{border-top:1px solid var(--edge);margin-top:20px}
+
+#shortlist{margin:18px 0;border-top:3px solid var(--accent);scroll-margin-top:12px}
+.cmpHead,#pickList{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.cmpHead{justify-content:space-between;font-size:18px}
+#pickCount{font-size:14px;background:var(--soft);color:var(--accent);padding:4px 9px;border-radius:16px}
+#pickList:not(:empty){margin:12px 0}
+#pickList button{font-size:14px;border-radius:22px;background:var(--soft);color:var(--accent)}
+#pickNotice{font-size:14px;color:var(--muted)}
+[data-pick]{width:100%;margin-top:12px;min-height:42px}
+[data-pick][aria-pressed=true]{background:var(--soft);color:var(--accent);border-color:var(--accent)}
+#cmpInputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+#cmpInputs input{width:100%;font-size:16px}
+.cmpScroll{overflow-x:auto;border-radius:12px;border:1px solid var(--edge)}
+.cmpScroll table{width:100%;border-spacing:0;font-size:15px;text-align:right}
+.cmpScroll th,.cmpScroll td{padding:12px 14px;border-bottom:1px solid var(--edge);min-width:130px}
+.cmpScroll tr>:first-child{text-align:left;position:sticky;left:0;background:var(--surface);color:var(--muted)}
+.cmpScroll thead th,.cmpScroll thead tr>:first-child{background:#112e45;color:#fff}
+.cmpScroll strong,.cmpScroll b{font-size:inherit;color:var(--accent)}
+.cmpScroll tbody tr:nth-child(7){background:var(--soft)}
+#cmpReport{margin-top:8px}
+@media(max-width:620px){#cmpInputs{gap:7px;align-items:end}#cmpInputs label{font-size:14px}#cmpInputs input{padding:9px 4px}.cmpScroll th,.cmpScroll td{font-size:14px;min-width:108px;padding:10px 7px}.cmpScroll tr>:first-child{min-width:85px;max-width:100px}#shortlist{padding:12px}}
+@media print{.cmpScroll{overflow:visible}.cmpScroll table{table-layout:fixed}.cmpScroll th,.cmpScroll td,.cmpScroll tr>:first-child{min-width:0;max-width:none;position:static;padding:7px;font-size:11pt;color:#111!important;background:white!important}.cmpScroll tr{break-inside:avoid}}
