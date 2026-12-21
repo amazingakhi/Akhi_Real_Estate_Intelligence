@@ -51,8 +51,14 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
    const sales=await sql('SELECT listing,price,recorded,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
    const totals=admin?await sql('SELECT COUNT(*) AS deals,COALESCE(SUM(price),0) AS volume FROM sale_reports WHERE ?=1',+admin).first():undefined;
+   const activity=admin?await sql(`SELECT
+    (SELECT COUNT(*) FROM listings l WHERE l.status='Approved' AND ${current}) AS active,
+    COUNT(DISTINCT i.buyer) AS buyers, COUNT(*) AS enquiries,
+    COUNT(DISTINCT CASE WHEN EXISTS(SELECT 1 FROM market_chat x WHERE x.enquiry=i.id AND x.buyer_side=1) THEN i.buyer END) AS chatting,
+    COALESCE(SUM(CASE WHEN i.visit_state='Confirmed' THEN 1 ELSE 0 END),0) AS visits
+    FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
-   return send({admin,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({admin,activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
