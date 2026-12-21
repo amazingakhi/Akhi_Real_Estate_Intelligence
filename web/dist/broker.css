@@ -67,3 +67,21 @@
 .profile10 summary{cursor:pointer;font-weight:600}
 #street6{line-height:1.7}#street6 a{margin-left:8px;text-decoration:underline}
 @media(max-width:650px){#listingBoard input,#listingBoard select{font-size:16px;min-width:0;width:100%}#listingBoard input[type=checkbox]{width:auto}.filterNcr label{min-width:0}.watch10{padding:12px}#listingBoard .tools button{min-height:44px}#listingBoard .offer img{height:auto;aspect-ratio:16/10}}
+
+#accountBox{color:var(--ink);background:var(--surface);width:min(450px,92vw);border:1px solid var(--edge);border-radius:20px;padding:24px;max-height:86dvh}
+#accountBox::backdrop{background:#06192cb0}
+#accountBox summary{cursor:pointer;color:var(--accent);font-weight:600}
+#accountBox label{display:block;margin:16px 0}
+#accountBox input,#accountBox select{display:block;width:100%;font-size:16px;margin-top:6px}
+#accountBox a:not(.solid){color:var(--accent);text-decoration:underline}
+#accountBox [hidden],#adminBtn[hidden],#admin[hidden]{display:none!important}
+#adminBtn{color:#94f3dc}
+#adminBtn.active{background:#135e55}
+.reviewStats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.reviewStats div{background:#0e3246;color:#e8f8ff;padding:20px;border-radius:16px}
+.reviewStats strong{display:block;font-size:32px;color:#91ebd5;margin-top:10px}
+.reviewGroup{margin:16px 0}
+.reviewGroup article{border-top:1px solid var(--edge);padding:16px 0}
+.reviewGroup article div{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.reviewGroup img{display:block;max-width:100%;max-height:360px;margin-bottom:12px;border-radius:12px}
+@media(max-width:1080px){header .top{flex-wrap:wrap;gap:8px}header .prefs{gap:4px}.prefs button{padding:4px;font-size:13px}.reviewStats{grid-template-columns:1fr 1fr}.reviewStats div{padding:12px}}
