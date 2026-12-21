@@ -68,3 +68,21 @@ body:has(#financeBox[open]){overflow:hidden}
  .finControls{gap:9px}.finIntro{flex-wrap:wrap}.finKpis{grid-template-columns:repeat(2,minmax(0,1fr))}.finKpis div{padding:9px}
  .lens .finButton{width:100%}
 }
+#planHub,.savedCases{margin:16px 0 24px}
+#planHub,.savedCases,#saveCase{overflow-wrap:anywhere}
+#planHub .between,.caseLine,.savedCases .between{flex-wrap:wrap}
+#planHub .eyebrow,#planHub h2,.savedCases h2{margin:0 0 6px}
+#plans button[data-plan-action=request]{margin-top:10px;background:var(--soft);color:var(--accent);font-weight:700}
+#plans [hidden],#saveCase[hidden]{display:none!important}
+.caseLine,#saveCase{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0;padding:15px;border-radius:12px;background:var(--base)}
+#saveCase{background:var(--surface);align-items:end}
+#saveCase label{flex:1;min-width:min(185px,100%)}
+#saveCase button{min-height:44px}
+#caseMsg:not(:empty){flex-basis:100%;color:var(--accent)}
+#caseList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;margin-top:16px}
+#caseList article{background:var(--base);padding:18px;border-radius:14px}
+#caseList h3{margin:0}
+#caseList p{font-size:14px;padding:6px 0}
+#caseList article div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:8px 0;border-bottom:1px solid var(--edge)}
+#caseList footer{margin:10px 0 0;padding:0;border:0;display:flex;justify-content:flex-start}
+#reviewPlans{border-top:1px solid var(--edge);margin-top:20px}
