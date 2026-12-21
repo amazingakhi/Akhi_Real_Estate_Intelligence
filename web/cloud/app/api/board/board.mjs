@@ -28,7 +28,8 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
-   const rows=await sql(`SELECT id,broker=? AS mine,status,snapshot,created_at,${current} AS fresh
+   const rows=await sql(`SELECT id,broker=? AS mine,status,snapshot,created_at,
+     EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
      ORDER BY created_at DESC LIMIT 250`,actor,actor,+admin).all();
    const cards=rows.results.map(({snapshot,...r})=>{
