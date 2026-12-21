@@ -59,3 +59,11 @@
 #map6 .pin.selected span{background:#0d3b50;color:white}
 #hits6{margin:16px 0}
 @media(max-width:650px){.filterNcr{grid-template-columns:1fr 1fr}#desk #map6 button{font-size:12px}#map6 button:last-child{margin-top:8px}#map6 [data-city="Greater Noida"]{margin-left:-14px}#map6{height:360px}#listingBoard{padding:12px}}
+
+.watch10{border:1px solid var(--edge);border-radius:16px;padding:16px;background:var(--surface)}
+.watch10 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 8px}
+.watch10 small,.profile10 small{font-size:14px;line-height:1.5}
+#listingBoard .profile10{padding:10px 0;margin:6px 0;border:0;border-bottom:1px solid var(--edge)}
+.profile10 summary{cursor:pointer;font-weight:600}
+#street6{line-height:1.7}#street6 a{margin-left:8px;text-decoration:underline}
+@media(max-width:650px){#listingBoard input,#listingBoard select{font-size:16px;min-width:0;width:100%}#listingBoard input[type=checkbox]{width:auto}.filterNcr label{min-width:0}.watch10{padding:12px}#listingBoard .tools button{min-height:44px}#listingBoard .offer img{height:auto;aspect-ratio:16/10}}
