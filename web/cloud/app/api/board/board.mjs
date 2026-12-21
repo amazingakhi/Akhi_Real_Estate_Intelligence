@@ -6,6 +6,7 @@ const fail=(status=409)=>send({error:status},status);
 const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes') j
   WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active'
   AND date(json_extract(j.value,'$.date')) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes')
+  AND NOT EXISTS (SELECT 1 FROM sale_reports sr WHERE sr.listing=l.id)
   AND NOT EXISTS (SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status<>'Broker'))`;
 const key=id=>'listing/'+id+'.jpg';
 const fields=['city','place','kind','beds','area','price','date'];
@@ -21,6 +22,13 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
  try{
   const {role,canList}=await membership(req,{DB,AREI_REVIEWER});
   if(req.method==='GET'){
+   if(id&&op==='thread'){
+    const row=await sql(`SELECT i.id FROM interests i JOIN listings l ON i.listing=l.id WHERE i.id=?
+      AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}`,id,actor,actor).first();
+    if(!row)return fail(404);
+    const log=await sql('SELECT buyer_side,body,posted FROM market_chat WHERE enquiry=? ORDER BY seq LIMIT 100',id).all();
+    return send(log.results)
+   }
    if(id){
     const row=await sql(`SELECT id FROM listings l WHERE l.id=? AND
      (broker=? OR (?=1 AND status='Pending' AND ${current}) OR (status='Approved' AND ${current}))`,id,actor,+admin).first();
@@ -28,7 +36,7 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
-   const rows=await sql(`SELECT id,broker=? AS mine,status,snapshot,created_at,
+   const rows=await sql(`SELECT id,broker=? AS mine,direct,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
      ORDER BY created_at DESC LIMIT 250`,actor,actor,+admin).all();
@@ -37,12 +45,14 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
    const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
-     i.visit_at,i.visit_state,json_extract(l.snapshot,'$.city') AS city,
+     i.visit_at,i.visit_state,i.reported_price,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
+   const sales=await sql('SELECT listing,price,recorded,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+   const totals=admin?await sql('SELECT COUNT(*) AS deals,COALESCE(SUM(price),0) AS volume FROM sale_reports WHERE ?=1',+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
-   return send({admin,role,canList,applications,cards,messages:messages.results})
+   return send({admin,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
@@ -53,6 +63,36 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='hide'){
+   if(!admin)return fail(403);
+   return await updated(sql("UPDATE listings SET status='Declined' WHERE id=? AND status='Approved'",id))
+  }
+  if(['chat','reportSale','confirmSale','rejectSale'].includes(op)){
+   const raw=await req.text();
+   if(raw.length>3000)return fail(413);
+   let payload;
+   try{payload=JSON.parse(raw)}catch{return fail(400)}
+   const active=` FROM interests i JOIN listings l ON i.listing=l.id
+    WHERE i.id=? AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}`;
+   if(op==='chat'){
+    const msg=typeof payload?.text==='string'?payload.text.trim():'';
+    if(!msg||msg.length>400||/[\x00-\x1f]/.test(msg))return fail(400);
+    return await updated(sql(`INSERT INTO market_chat(enquiry,buyer_side,body)
+      SELECT i.id,i.buyer=?,? ${active} AND (SELECT COUNT(*) FROM market_chat WHERE enquiry=i.id)<100`,actor,msg,id,actor,actor))
+   }
+   const price=payload?.price;
+   if(!Number.isSafeInteger(price)||price<1000||price>1e12)return fail(400);
+   if(op==='reportSale'){
+    return await updated(sql(`UPDATE interests SET reported_price=? WHERE id IN (SELECT i.id ${active}
+     AND l.broker=? AND i.reported_price IS NULL)`,price,id,actor,actor,actor))
+   }
+   if(op==='rejectSale'){
+    return await updated(sql(`UPDATE interests SET reported_price=NULL WHERE id IN (SELECT i.id ${active}
+     AND i.reported_price=?)`,id,actor,actor,price))
+   }
+   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price)
+    SELECT l.id,l.broker,i.buyer,i.reported_price ${active} AND i.buyer=? AND i.reported_price=?`,id,actor,actor,actor,price))
+  }
   if(['grant','deny','suspend','restore'].includes(op)){
    if(!admin)return fail(403);
    const [before,after]={grant:['Pending','Broker'],deny:['Pending','Declined'],suspend:['Broker','Suspended'],restore:['Suspended','Broker']}[op];
@@ -71,7 +111,11 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
    const token=crypto.randomUUID();
    await BUCKET.put(key(token),bytes,{httpMetadata:{contentType:'image/jpeg'}});
    try{
-    await sql("INSERT INTO listings(id,broker,home,snapshot,status) VALUES(?,?,?,?,'Pending')",token,actor,id,row.snapshot).run();
+    const direct=req.headers.get('x-arei-direct')==='1';
+    const added=await sql(`INSERT INTO listings(id,broker,home,snapshot,status,direct)
+      SELECT ?,?,?,?,?,? WHERE ?=0 OR (SELECT COUNT(*) FROM listings WHERE broker=? AND direct=1)<5`,
+      token,actor,id,row.snapshot,direct?'Approved':'Pending',+direct,+direct,actor).run();
+    if(!added.meta.changes){await BUCKET.delete(key(token));return fail()}
    }catch{await BUCKET.delete(key(token));return fail()}
    return send({ok:true})
   }
