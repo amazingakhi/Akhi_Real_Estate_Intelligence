@@ -67,16 +67,20 @@ function interpret(text,data,markets){
  const rates=hits.map(r=>r[5]/r[4]).sort((a,b)=>a-b);
  return response(summary+' — '+fmt(hits.length)+say(' archived records. ',' पुराने रिकॉर्ड। ')+(hits.length>=5?say('Median asking rate ','माध्यिका मांग दर ')+'₹'+fmt(Math.round(percentile(rates,.5)))+' / sq ft.':say('Too few records for a median.','माध्यिका के लिए रिकॉर्ड कम हैं।')),{filters})
 }
+// Archive records lack property photos. Never imply these city views are unit photos.
+document.addEventListener('error',e=>{
+ if(e.target.matches?.('.pic img'))e.target.parentElement.classList.add('missing')
+},true);
 function photo(r){
- const position=r[2]==='Villa'||r[2]==='Independent Floor'?'left bottom':r[2]==='Plot'?'left top':['right top','right bottom'][r.idx%2];
- return '<div class="pic" style="background-position:'+position+'"><span>AI illustration</span></div>'
+ const src=r.idx%2?'1589829973523-e4ddcbbd40e7':'1715870251827-370ee823cab1';
+ return '<div class="pic"><img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://images.unsplash.com/photo-'+src+'?auto=format&amp;fit=crop&amp;w=800&amp;q=78"><span>Gurugram skyline · Area photo only</span></div>'
 }
 function homeCard(r){
  return '<article class="tile listing">'+photo(r)+'<div class="body"><small>'+esc(r[0])+' · #'+(r.idx+1)+'</small><h2>'+esc(r[1])+'</h2><strong>'+lakh(r[5])+'</strong><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><div class="between"><button class="action" data-open="'+r.idx+'">View details</button><button class="outline" data-save="'+r.idx+'">'+(saved.has(r.key)?'Remove':'Save')+'</button></div></div></article>'
 }
 function openRecord(r){
  $('spec').dataset.record=r.idx;
- $('spec').innerHTML=photo(r)+'<h2>'+esc(r[1])+', '+esc(r[0])+'</h2><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><h2>'+lakh(r[5])+'</h2><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><small>'+esc(r[6]||'Archive')+' · '+esc(r[7]||'Undated')+' · #'+(r.idx+1)+'</small><p>Historical asking price. Availability is unconfirmed. Image is illustrative.</p>';
+ $('spec').innerHTML=photo(r)+'<h2>'+esc(r[1])+', '+esc(r[0])+'</h2><p>'+esc(r[2])+' · '+r[3]+' BHK · '+fmt(r[4])+' sq ft</p><h2>'+lakh(r[5])+'</h2><p>₹'+fmt(Math.round(r[5]/r[4]))+' / sq ft</p><small>'+esc(r[6]||'Archive')+' · '+esc(r[7]||'Undated')+' · #'+(r.idx+1)+'</small><p>Historical asking price. Availability is unconfirmed. No property photo on file.</p>';
  $('homeDetail').showModal()
 }
 function initAdvisor(){
