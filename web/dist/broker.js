@@ -42,7 +42,7 @@ function initDesk(){
  <button id="addStock">+ Add property</button></div>
  <div class="metrics" id="deskTotals"></div>
  <section id="listingBoard"><div class="between"><h2>Listing board</h2><button class="outline" id="refreshOffers">Refresh board</button></div>
- <p>Only invited members can see approved homes. Approval does not verify price or availability.</p><p>No contact details are shared.</p>
+ <p>Invited members can post directly. Verify ownership, photos and prices independently.</p><p>Contact details are not shared automatically.</p>
  <b role="status" id="boardNotice"></b><div id="boardContent"></div></section>
  <div class="columns"><div><div class="between"><h2>Inventory</h2><button class="outline" id="stockCsv">Export active CSV</button></div><div id="stockCards"></div><p>CSV includes active homes and sources only. Enquiries stay private.</p></div>
  <div><h2>Private follow-ups</h2><div id="requestCards"></div></div></div>
@@ -119,6 +119,7 @@ function initDesk(){
  };
  const panel=$('deskPanel'),gate=$('deskGate'),notice=$('syncNote');
  function lock(){
+  if(chat.open)chat.close();
   clearBoard();
   panel.hidden=true;gate.hidden=false;box.close();
   state={homes:[],requests:[]};identity='';old=null;
@@ -179,6 +180,7 @@ function initDesk(){
   persist(old,notice)
  };
  $('deskRefresh').onclick=loadDesk;
+ window.addEventListener('profile13',()=>{if(!panel.hidden)loadDesk()});
  $('deskLock').onclick=lock;
  $('signOutDesk').onclick=lock;
  box.oncancel=e=>{if(busy)e.preventDefault()};
@@ -211,13 +213,13 @@ function initDesk(){
  }
  const action=(op,id,text)=>`<button type="button" class="outline" data-op="${op}" data-item="${id}">${text}</button>`;
  const menu=items=>'<select>'+items.map(v=>'<option value="'+v+'">'+v+'</option>').join('')+'</select>';
- Object.assign(ui,{'Buyer':'खरीदार','Admin':'प्रशासक','Suspended':'निलंबित','Broker applications':'ब्रोकर आवेदन','Agency name':'एजेंसी का नाम','Apply as broker':'ब्रोकर आवेदन करें','Grant access':'अनुमति दें','Suspend':'निलंबित करें','Restore':'बहाल करें','Request pending':'आवेदन लंबित है','Buyer desk':'खरीदार डैशबोर्ड','Search approved homes':'मंज़ूर घर खोजें','City markers are approximate. Select a city to filter homes.':'शहर के चिह्न अनुमानित हैं। घर देखने के लिए शहर चुनें।','All cities':'सभी शहर','Maximum ₹ lakh':'अधिकतम लाख रुपये','All BHK':'सभी BHK','No matches':'कोई परिणाम नहीं','Only homes checked in the last 30 days are shown.':'सिर्फ़ पिछले 30 दिन में जाँचे गए घर दिखते हैं।','Hidden or expired':'छिपा या समय समाप्त','Agency name is shared with the administrator for review.':'एजेंसी का नाम समीक्षा के लिए प्रशासक को भेजा जाएगा।','Signed-in buyers can browse homes and ask brokers.':'खरीदार घर देख सकते हैं और ब्रोकर से पूछ सकते हैं।','Street map':'सड़क का नक्शा','No applications':'कोई आवेदन नहीं','Account':'खाता'});
+ Object.assign(ui,{'Buyer':'खरीदार','Admin':'प्रशासक','Suspended':'निलंबित','Broker applications':'ब्रोकर आवेदन','Agency name':'एजेंसी का नाम','Apply as broker':'ब्रोकर आवेदन करें','Grant access':'अनुमति दें','Suspend':'निलंबित करें','Restore':'बहाल करें','Request pending':'आवेदन लंबित है','Buyer desk':'खरीदार डैशबोर्ड','Search active homes':'मंज़ूर घर खोजें','City markers are approximate. Select a city to filter homes.':'शहर के चिह्न अनुमानित हैं। घर देखने के लिए शहर चुनें।','All cities':'सभी शहर','Maximum ₹ lakh':'अधिकतम लाख रुपये','All BHK':'सभी BHK','No matches':'कोई परिणाम नहीं','Only homes checked in the last 30 days are shown.':'सिर्फ़ पिछले 30 दिन में जाँचे गए घर दिखते हैं।','Hidden or expired':'छिपा या समय समाप्त','Agency name is shared with the administrator for review.':'एजेंसी का नाम समीक्षा के लिए प्रशासक को भेजा जाएगा।','Browse homes and talk to sellers directly.':'खरीदार घर देख सकते हैं और ब्रोकर से पूछ सकते हैं।','Street map':'सड़क का नक्शा','No applications':'कोई आवेदन नहीं','Account':'खाता'});
  function roles(data){
   const listing=data.canList;
   for(const el of panel.querySelectorAll('.metrics,.columns,#addStock,#sendOffer'))el.hidden=!listing;
   if(!listing)$('transfer').hidden=true;
-  panel.querySelector('.sky h1').textContent=listing?'Broker desk':'Buyer desk';
-  panel.querySelector('.sky p').textContent=listing?'Private inventory and follow-ups. Refresh to see changes from your other devices.':'Signed-in buyers can browse homes and ask brokers.';
+  panel.querySelector('.sky h1').textContent=data.role==='Seller'?'Seller desk':listing?'Broker desk':'Buyer desk';
+  panel.querySelector('.sky p').textContent=listing?'Private inventory and follow-ups. Refresh to see changes from your other devices.':'Browse homes and talk to sellers directly.';
   const place=$('membership');
   place.innerHTML='<b class="tagline">'+data.role+'</b>';
   if(data.admin){
@@ -233,7 +235,7 @@ function initDesk(){
   'Enter a positive budget':'सही बजट लिखें','New matches':'नए विकल्प','Checked':'आखिरी जाँच',
   'Matches':'विकल्प','Lowest ask':'न्यूनतम माँग','Listing photo':'प्रॉपर्टी की फ़ोटो',
   'Admin-approved broker':'प्रशासक से मंज़ूर ब्रोकर','Owner listing':'साइट मालिक की लिस्टिंग',
-  'Only AREI account approval. Check credentials independently.':'सिर्फ़ AREI खाते को मंज़ूरी मिली है। दस्तावेज़ खुद जाँचें।',
+  'Verify ownership and credentials independently.':'सिर्फ़ AREI खाते को मंज़ूरी मिली है। दस्तावेज़ खुद जाँचें।',
   'This browser checks every 2 minutes while the board is visible and idle.':'इस ब्राउज़र में बोर्ड खुला हो और आप कोई बदलाव न कर रहे हों तो हर दो मिनट पर जाँच होती है।'
  });
  const matches=(c,w)=>(!w.city||c.city===w.city)&&c.place.toLowerCase().includes(w.place.toLowerCase().trim())&&
@@ -250,7 +252,7 @@ function initDesk(){
   const checked=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   const approved=data.cards.filter(c=>c.fresh&&c.status==='Approved');
   const zone=$('approvedSearch');
-  zone.innerHTML=`<h3>Search approved homes</h3><p>Only homes checked in the last 30 days are shown.</p>
+  zone.innerHTML=`<h3>Search active homes</h3><p>Only homes checked in the last 30 days are shown.</p>
   <div class="filterNcr"><label><span>City</span><select id="region6"><option value="">All cities</option>${Object.keys(points).map(city=>'<option value="'+city+'">'+city+'</option>').join('')}</select></label>
   <label><span>Locality</span><input id="place6" type="search" maxlength="65"></label>
   <label><span>Maximum ₹ lakh</span><input id="price6" type="number" min="0" step="any"></label>
@@ -299,7 +301,7 @@ function initDesk(){
   draw()
  }
  setInterval(()=>{
-  if(!local&&!document.hidden&&current==='desk'&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.querySelector('[data-confirm]')&&![...content.querySelectorAll('#inbox12 input[type=datetime-local]')].some(el=>el.value)&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
+  if(!local&&!document.hidden&&current==='desk'&&!chat.open&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.querySelector('[data-confirm]')&&![...content.querySelectorAll('#inbox12 input[type=datetime-local]')].some(el=>el.value)&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
  },120000);
  Object.assign(ui,{
   'Enquiry inbox':'पूछताछ इनबॉक्स','All enquiries':'सभी पूछताछ','Sent':'भेजी गई','Received':'मिली हुई',
@@ -308,15 +310,83 @@ function initDesk(){
   'Cancel visit':'विज़िट रद्द करें','Confirm cancellation':'रद्द करने की पुष्टि करें','Past slot':'समय बीत गया',
   'No enquiries in this view.':'यहाँ कोई पूछताछ नहीं है।','Search by city or locality':'शहर या इलाके से खोजें',
   'Choose a future time within 30 days.':'अगले 30 दिनों में कोई समय चुनें।',
-  'Only active approved listings appear here. Times are in IST.':'केवल सक्रिय मंज़ूर लिस्टिंग दिखती हैं। समय भारतीय मानक समय में है।',
+  'Only active listings appear here. Times are in IST.':'केवल सक्रिय लिस्टिंग दिखती हैं। समय भारतीय मानक समय में है।',
   'Reply or schedule visits here.':'यहाँ जवाब दें या विज़िट तय करें।','View inbox':'इनबॉक्स देखें',
   'Private follow-ups':'निजी फॉलो-अप','Awaiting confirmation':'पुष्टि बाकी','Reset filters':'फ़िल्टर हटाएँ'
  });
  let view='all',query12='',lastInboxUser='';
  const liveVisit=m=>['Proposed','Confirmed'].includes(m.visit_state)&&Date.parse(m.visit_at)>Date.now();
- const todo=m=>liveVisit(m)?m.visit_state==='Proposed'&&!!m.outgoing:
+ const todo=m=>m.outgoing&&m.reported_price?true:liveVisit(m)?m.visit_state==='Proposed'&&!!m.outgoing:
   !m.outgoing&&(m.answer==='Waiting'||(m.purpose==='Request a visit'&&m.answer==='Visit possible'&&!m.visit_at));
  const ist=s=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+ Object.assign(ui,{
+  'Buy / Sell':'खरीदें / बेचें','Seller':'विक्रेता','Seller desk':'विक्रेता डैशबोर्ड','Contact seller':'विक्रेता से बात करें',
+  'Private chat':'निजी चैट','Send message':'संदेश भेजें','Type a message':'संदेश लिखें','Chat & sale':'चैट और बिक्री',
+  'Report completed sale':'पूरी हुई बिक्री दर्ज करें','Final price (₹)':'अंतिम कीमत (₹)','Confirm amount':'राशि की पुष्टि करें',
+  'Confirm report':'रिपोर्ट की पुष्टि करें','Reject amount':'राशि अस्वीकार करें','Withdraw report':'रिपोर्ट वापस लें',
+  'Seller reported':'विक्रेता ने दर्ज किया','Sale history':'बिक्री का इतिहास','Post property':'प्रॉपर्टी पोस्ट करें',
+  'Publish listing':'लिस्टिंग प्रकाशित करें','How it works':'कैसे काम करता है','Direct listing · Unverified':'सीधी लिस्टिंग · अप्रमाणित',
+  'Hide listing':'लिस्टिंग छिपाएँ','Confirm hide':'छिपाने की पुष्टि करें','No messages yet.':'अभी कोई संदेश नहीं है।',
+  'Buyer':'खरीदार','Seller account':'विक्रेता खाता','Your message':'आपका संदेश','Sale reported by both parties':'दोनों पक्षों ने बिक्री दर्ज की'
+ });
+ const chat=document.createElement('dialog');
+ chat.id='chat13';chat.setAttribute('aria-labelledby','chatTitle');panel.append(chat);
+ let activeChat=null,tick13=0,writing=false;
+ chat.onclose=()=>{activeChat=null;tick13++;chat.replaceChildren()};
+ async function readChat(){
+  const item=activeChat,token=++tick13;
+  if(!item||!chat.open)return;
+  try{
+   const res=await fetch('/api/board?op=thread&id='+item.id,{cache:'no-store'});
+   if(!res.ok)throw Error();
+   const entries=await res.json();
+   if(token!==tick13||!chat.open)return;
+   const log=$('chatLog');
+   if(log.dataset.count===String(entries.length))return;
+   log.dataset.count=entries.length;
+   log.innerHTML=entries.map(x=>`<article class="${!!x.buyer_side===!!item.outgoing?'mine13':''}"><small><b>${x.buyer_side?'Buyer':'Seller'}</b> · ${ist(x.posted.replace(' ','T')+'Z')}</small><div translate="no">${esc(x.body)}</div></article>`).join('')||'<p>No messages yet.</p>';
+   log.scrollTop=log.scrollHeight;
+   if(entries.length>=100){$('msgForm').hidden=true;$('chatNote').textContent='Thread limit reached (100 messages).'}
+  }catch{if(token===tick13&&chat.open)$('chatNote').textContent='Chat unavailable. Refresh the listing board.'}
+ }
+ setInterval(()=>{if(chat.open&&!writing&&!document.hidden)readChat()},15000);
+ async function post13(op,data){
+  if(writing||!activeChat)return;
+  const item=activeChat;writing=true;chat.inert=true;
+  try{
+   const res=await fetch('/api/board?op='+op+'&id='+item.id,{method:'POST',headers:{'Content-Type':'application/json','X-AREI-Board':'1'},body:JSON.stringify(data)});
+   if(!res.ok)throw Error();
+   if(item!==activeChat)return;
+   if(op==='chat'){$('message13').value='';$('chatNote').textContent='';await readChat()}
+   else{chat.close();await refreshBoard();if(op==='confirmSale')$('history13')?.scrollIntoView({block:'center'})}
+  }catch{if(chat.open)$('chatNote').textContent='Could not save. Check the listing and refresh before retrying.'}
+  finally{writing=false;chat.inert=false}
+ }
+ function openChat(m){
+  activeChat=m;
+  const amount=m.reported_price;
+  chat.innerHTML=`<div class="between"><h2 id="chatTitle">Private chat</h2><button class="outline" id="close13">Close</button></div>
+   <strong>${title(m)} · ${lakh(m.price)}</strong>
+   <p>${hindi?'पासवर्ड, OTP, पहचान पत्र या बैंक विवरण न भेजें।':'Keep passwords, OTPs, ID documents and bank details out of chat.'}</p>
+   <div id="chatLog" role="log" aria-live="polite"></div>
+   <form id="msgForm"><label><span>Your message</span><input id="message13" required maxlength="400" autocomplete="off"></label><button class="solid">Send message</button></form>
+   <p role="status" id="chatNote"></p>
+   <details><summary>Report completed sale</summary>
+   <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
+   ${amount?`<p><span>Seller reported</span> · ₹${fmt(amount)}</p><div class="tools">
+    ${m.outgoing?'<button id="confirm13" class="solid">Confirm amount</button>':''}
+    <button id="reject13" class="outline">${m.outgoing?'Reject amount':'Withdraw report'}</button></div>`:
+    m.outgoing?'<p>Waiting for the seller to report the final amount.</p>':'<form id="sell13"><label><span>Final price (₹)</span><input type="number" min="1000" max="1000000000000" required step="1" id="amount13"></label><button class="outline">Report completed sale</button></form>'}</details>`;
+  $('close13').onclick=()=>chat.close();
+  $('msgForm').onsubmit=e=>{e.preventDefault();const text=$('message13').value.trim();if(text)post13('chat',{text})};
+  if($('sell13'))$('sell13').onsubmit=e=>{e.preventDefault();post13('reportSale',{price:$('amount13').valueAsNumber})};
+  if($('reject13'))$('reject13').onclick=()=>post13('rejectSale',{price:amount});
+  if($('confirm13'))$('confirm13').onclick=e=>{
+   if(!e.target.dataset.ready){e.target.dataset.ready=1;e.target.textContent='Confirm report';return}
+   post13('confirmSale',{price:amount})
+  };
+  chat.showModal();readChat()
+ }
  function thread(m){
   const timed=liveVisit(m),visit=m.purpose==='Request a visit';
   let controls='';
@@ -332,6 +402,8 @@ function initDesk(){
    <h4>${title(m)}</h4><p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
    <strong>${esc(m.purpose)}</strong> · <span>${esc(m.answer)}</span>
    ${m.visit_at?`<p class="slot12"><b>${esc(m.visit_state)}</b> · ${ist(m.visit_at)} ${!timed&&Date.parse(m.visit_at)<=Date.now()?'<span>Past slot</span>':''}</p>`:''}
+   <button class="solid" data-chat="${m.id}" data-listing="${m.listing}">Chat &amp; sale</button>
+   ${m.reported_price?'<p><span>Seller reported</span> · ₹'+fmt(m.reported_price)+'</p>':''}
    <div class="tools" data-time="${m.visit_at||''}">${controls}</div></article>`
  }
  function inbox(data){
@@ -340,7 +412,7 @@ function initDesk(){
   const filters=[['all','All enquiries',()=>true],['todo','Needs action',todo],['sent','Sent',m=>m.outgoing],['received','Received',m=>!m.outgoing],['visits','Visits',m=>m.purpose==='Request a visit'],['upcoming','Upcoming',m=>liveVisit(m)&&m.visit_state==='Confirmed']];
   const zone=$('inbox12');
   zone.innerHTML=`<div class="between"><h3>Enquiry inbox</h3><b>${messages.length}</b></div>
-   <small>Only active approved listings appear here. Times are in IST.</small>
+   <small>Only active listings appear here. Times are in IST.</small>
    <div class="tools">${filters.map(([k,label,fn])=>`<button class="outline" data-view="${k}"><span>${label}</span> · ${messages.filter(fn).length}</button>`).join('')}</div>
    <div class="tools"><label><span>Search by city or locality</span><input type="search" maxlength="65" id="find12"></label><button class="outline" id="reset12">Reset filters</button></div>
    <div class="threads12" id="threads12"></div>`;
@@ -353,6 +425,7 @@ function initDesk(){
    if(view==='upcoming')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
    $('threads12').innerHTML=visible.map(thread).join('')||'<p role="status">No enquiries in this view.</p>'
   }
+  zone.onclick=e=>{const b=e.target.closest('[data-chat]');if(b){const m=messages.find(x=>x.id===b.dataset.chat);if(m)openChat(m)}};
   find.oninput=draw;
   $('reset12').onclick=()=>{view='all';find.value='';draw()};
   for(const b of zone.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;draw()};
@@ -361,14 +434,15 @@ function initDesk(){
  function card(c,data){
   const messages=data.messages.filter(m=>m.listing===c.id);
   const tools=[];
+  if(data.admin&&!c.mine&&c.direct&&c.status==='Approved')tools.push(action('hide',c.id,'Hide listing'));
   if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
   if(c.status==='Pending'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
-  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,'Ask broker'));
+  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,'Contact seller'));
   return `<article class="offer"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
   <small>Listing photo</small>
-  <details class="profile10"><summary>${c.approvedBroker?'Admin-approved broker':'Owner listing'}</summary>
-  <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Only AREI account approval. Check credentials independently.</small></details>
-  <span class="tagline">${c.fresh?c.status:'Hidden or expired'}</span><h3>${title(c)}</h3>
+  <details class="profile10"><summary>${c.approvedBroker?'Admin-approved broker':'Seller listing'}</summary>
+  <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Verify ownership and credentials independently.</small></details>
+  <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Direct listing · Unverified':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
   <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
   <div class="tools">${tools.join('')}</div>
   ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}</div></article>`
@@ -398,16 +472,22 @@ function initDesk(){
    if(token!==sequence)return;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Photo &amp; review</summary>
+   content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p></details>
+   ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
+   ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>'<p><b>'+ (d.selling?'Seller':'Buyer')+'</b> · #'+esc(d.listing.slice(0,8))+' · ₹'+fmt(d.price)+' · '+ist(d.recorded.replace(' ','T')+'Z')+'</p>').join('')}<small>Self-reported amounts. No payment collected.</small></section>`:''}
+   <section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Post property</summary>
    ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
    <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
    <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
-   <button id="submitCover" disabled class="solid">Submit for review</button></form>`:'<p>Add an active property first.</p>'}</details>
+   <label><input type="checkbox" required> <span>I own this property or have authority to sell it. Publish to invited members immediately.</span></label>
+   <small>Up to 5 direct listings. Withdraw old submissions to free a slot. Listings expire 30 days after the property date.</small>
+   <button id="submitCover" disabled class="solid">Publish listing</button></form>`:'<p>Add an active property first.</p>'}</details>
    ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.fresh)):''}
    <div id="approvedSearch"></div>
    ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin)))))}
    <p>Withdrawn listings lose their photo and board enquiries.</p>`;
+   if($('seller13'))$('seller13').onclick=()=>{$('accountBtn').dataset.sell='1';$('accountBtn').click()};
    roles(data);inbox(data);searchBoard(data);
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
@@ -430,11 +510,12 @@ function initDesk(){
   busy=true;boardPanel.inert=true;notice5.textContent='Saving…';
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
-   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1'},body});
+   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...(op==='submit'?{'X-AREI-Direct':'1'}:{})},body});
    if(!r.ok)throw Error();
    if(op==='ask'){view='sent';query12=''}
    if(op==='acceptVisit'){view='upcoming';query12=''}
    await refreshBoard();
+   if(op==='ask')content.querySelector('[data-listing="'+id+'"]')?.click();
    if(['ask','reply','propose','acceptVisit','declineVisit','cancelVisit','cancel'].includes(op))$('inbox12')?.scrollIntoView({block:'start'})
   }catch{notice5.textContent='Could not update. Refresh and try again.'}
   finally{busy=false;boardPanel.inert=false}
@@ -443,6 +524,7 @@ function initDesk(){
   if(e.target.closest('[data-inbox]')){$('reset12').click();$('inbox12').scrollIntoView({block:'start'});return}
   const b=e.target.closest('button[data-op]');if(!b)return;
   const {op,item}=b.dataset;
+  if(op==='hide'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm hide';return}
   if(['withdraw','cancel'].includes(op)&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm delete';return}
   if(op==='cancelVisit'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm cancellation';return}
   let value=b.parentElement.querySelector('select')?.value||'';
