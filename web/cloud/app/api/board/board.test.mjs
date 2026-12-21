@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -96,11 +96,17 @@ assert.equal((await direct('buyer','chat',mid,{text:'What is included?'})).statu
 assert.equal((await direct('owner','chat',mid,{text:'Parking'})).status,200);
 assert.equal((await direct('admin','thread',mid)).status,404);
 assert.equal((await (await direct('buyer','thread',mid)).json()).length,2);
-const price={price:8300000};
+const price={price:8300000,bps:50};
+assert.equal((await direct('buyer','rate','',{bps:100,revision:0})).status,403);
+assert.equal((await direct('admin','rate','',{bps:-1,revision:0})).status,400);
+assert.equal((await direct('owner','reportSale',mid,{...price,bps:0})).status,409);
 assert.equal((await direct('buyer','reportSale',mid,price)).status,409);
 assert.equal((await direct('owner','reportSale',mid,price)).status,200);
+assert.equal((await direct('admin','rate','',{bps:100,revision:0})).status,200);
+assert.equal((await direct('admin','rate','',{bps:80,revision:0})).status,409);
+assert.equal((await direct('buyer','confirmSale',mid,{...price,bps:100})).status,409);
 assert.equal((await direct('owner','confirmSale',mid,price)).status,409);
-assert.equal((await direct('buyer','confirmSale',mid,{price:8300001})).status,409);
+assert.equal((await direct('buyer','confirmSale',mid,{price:8300001,bps:50})).status,409);
 assert.equal((await direct('buyer','confirmSale',mid,price)).status,200);
 assert.equal((await direct('buyer','confirmSale',mid,price)).status,409);
 assert.equal((await read('buyer')).cards.length,0);
@@ -109,3 +115,39 @@ assert.equal((await read('other')).totals,undefined);
 assert.deepEqual((await read('admin')).totals,{deals:1,volume:8300000});
 assert.equal((await read('owner')).sales.length,1);
 console.log('Direct listing, private chat, bilateral sale reports and aggregate totals passed');
+const summary=await read('admin');
+assert.equal(summary.policy.bps,100);
+assert.equal(summary.ledger.length,1);
+assert.equal(summary.ledger[0].fee_bps,50);
+assert.equal(summary.earnings.calculated,4150000);
+assert.equal((await read('owner')).sales[0].fee_paise,4150000);
+assert.equal((await read('other')).ledger,undefined);
+assert.equal((await direct('owner','testPayment',listed.id)).status,503);
+env.AREI_TEST_KEY_ID='rzp_live_invalid';env.AREI_TEST_KEY_SECRET='fictional';
+assert.equal((await direct('owner','testPayment',listed.id)).status,503);
+env.AREI_TEST_KEY_ID='rzp_test_dummy';
+assert.equal((await direct('buyer','testPayment',listed.id)).status,409);
+const realFetch=globalThis.fetch;
+let link,count=0;
+try{
+ globalThis.fetch=async (url,opts)=>{
+  assert(url.startsWith('https://api.razorpay.com/v1/payment_links/'));
+  if(opts.method==='GET')return Response.json({payment_links:link?[link]:[]});
+  count++;
+  link={...JSON.parse(opts.body),status:'created',short_url:'https://rzp.io/i/demo'};
+  assert.equal(link.amount,4150000);
+  return Response.json(link)
+ };
+ const test=()=>direct('owner','testPayment',listed.id,{amount:1,status:'paid'});
+ assert.equal((await (await test()).json()).status,'created');
+ assert.equal((await (await test()).json()).status,'created');
+ assert.equal(count,1);
+ link.status='paid';link.amount_paid=1;
+ assert.equal((await test()).status,409);
+ assert.equal((await read('admin')).earnings.simulated,0);
+ link.amount_paid=4150000;
+ assert.equal((await (await test()).json()).status,'paid');
+ assert.equal((await (await test()).json()).status,'paid');
+ assert.equal((await read('admin')).earnings.simulated,4150000);
+}finally{globalThis.fetch=realFetch}
+console.log('Rate locking, automatic commission, isolation, replay and mock provider checks passed');
