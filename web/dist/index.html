@@ -1,7 +1,22 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>AREI | Delhi NCR property research</title>
 <link rel=stylesheet href=style.css><link rel=stylesheet href=design.css><link rel=stylesheet href=photos.css>
-<link rel=stylesheet href=broker.css><header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="desk">Broker</button><button data-tab="plans">Plans</button></nav><div class=prefs><button id=language lang=hi>हिन्दी</button><button id=theme aria-label="Toggle dark mode">☾</button></div></div></header>
+<link rel=stylesheet href=broker.css><header><div class="wrap top"><div class=brand><svg width="35" height="34" viewBox="0 0 35 34" aria-hidden="true"><path fill="#56e0be" d="M0 32V19L9 13V32ZM12 32V7L21 1V32ZM24 32V12L33 18V32Z"/></svg>AREI</div><nav><button data-tab="overview" class=active>Markets</button><button data-tab="archive">Listings</button><button data-tab="saved">Saved (0)</button><button data-tab="lab">Research</button><button data-tab="desk">Broker</button><button data-tab="plans">Plans</button></nav><div class=prefs><button id="adminBtn" data-tab="admin" hidden>Admin</button><button id="accountBtn">Login</button><button id=language lang=hi>हिन्दी</button><button id=theme aria-label="Toggle dark mode">☾</button></div></div></header>
 <main class=wrap><dialog id=homeDetail><div class=between><h2>Property details</h2><button id=exitHome class=outline>Close</button></div><div id=spec></div></dialog><div id=loading role=status>Loading the research archive…</div>
+<dialog id="accountBox" aria-labelledby="accountTitle">
+<div class="between"><h2 id="accountTitle">AREI account</h2><button class="outline" id="closeAccount">Close</button></div>
+<p id="accountState" role="status"></p>
+<a class="solid" id="signIn" href="/signin-with-chatgpt?return_to=/%23account" target="_top">Continue with ChatGPT</a>
+<form id="registerForm" hidden>
+<label><span>Display name</span><input required minlength="2" maxlength="40" id="nickname" autocomplete="nickname"></label>
+<label><span>My goal</span><select id="interest"><option value="Buy">Buy a home</option><option value="Research">Research prices</option><option value="Sell">Sell a home</option></select></label>
+<p class="note">Your profile is private. Broker access requires separate approval.</p>
+<button class="solid" id="registerBtn">Register</button></form>
+<p id="accountNote" role="status"></p>
+<details><summary>Forgot password?</summary><p>Open ChatGPT login, enter your email and select Forgot password. For Google, Apple or Microsoft login, recover access with that provider.</p>
+<a href="https://chatgpt.com/auth/login" target="_blank" rel="noreferrer">ChatGPT login</a> · <a href="https://help.openai.com/en/articles/4936828-resetting-or-changing-your-chatgpt-password" target="_blank" rel="noreferrer">Recovery guide</a></details>
+</dialog>
+<section id="admin" hidden><div class="heading"><div><div class="eyebrow">AREI · ADMIN</div><h1>Review centre</h1></div><button class="outline" id="reloadAdmin">Refresh</button></div>
+<p role="status" id="reviewStatus"></p><div id="reviewContent"></div></section>
 <section id=overview hidden>
 <div class="sky">
 <div class=eyebrow>AKHI REAL ESTATE INTELLIGENCE</div>
@@ -70,4 +85,4 @@
 </section>
 <dialog id=reportBox aria-label="Client report"><div class=between><button class=outline id=closeReport>Close</button><div><button class=outline id=saveReport>Download HTML</button> <button class=solid id=printReport>Print / PDF</button></div></div><div id=paper></div></dialog>
 <footer>AKHI Real Estate Intelligence · Research edition <span>Saved homes stay in this browser.</span></footer></main>
-<script defer src="research.js"></script><script defer src="locale.js"></script><script defer src="advisor.js"></script><script defer src="broker.js"></script><script defer src="finance.js"></script><script defer src="plans.js"></script><script defer src="app.js"></script></html>
+<script defer src="research.js"></script><script defer src="locale.js"></script><script defer src="advisor.js"></script><script defer src="broker.js"></script><script defer src="finance.js"></script><script defer src="plans.js"></script><script defer src="account.js"></script><script defer src="app.js"></script></html>
