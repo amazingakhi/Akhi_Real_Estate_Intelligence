@@ -8,7 +8,7 @@ function localityStats(data,place,kind,beds){
  return {place,n:rates.length,...(rates.length>=5?{median:percentile(rates,.5),low:percentile(rates,.25),high:percentile(rates,.75)}:{})};
 }
 function scenario(advanced,pro,cost){
- const gross=advanced*299+pro*999;
+ const gross=advanced*199+pro*999;
  return {gross,left:gross-cost};
 }
 function initResearch(){
