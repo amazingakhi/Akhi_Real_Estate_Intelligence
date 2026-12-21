@@ -1,0 +1,18 @@
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {account} from './account.mjs';
+const db=new DatabaseSync(':memory:');
+for(const f of ['0003_members','0007_profiles'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+const env={AREI_REVIEWER:'owner@example.org',DB:{prepare(q){const s=db.prepare(q);return {first:()=>s.get(),bind:(...args)=>({first:()=>s.get(...args),run:()=>s.run(...args)})}}}};
+const send=(name,data,site='same-origin')=>account(new Request('https://arei.example/api/account',{method:data?'POST':'GET',headers:{'oai-authenticated-user-id':name,'oai-authenticated-user-email':name+'@example.org','x-arei-profile':'1','sec-fetch-site':site},body:JSON.stringify(data)}),env);
+const profile={nickname:'अखिलेश',interest:'Buy',role:'Admin',actor:'b'};
+assert.equal((await send('')).status,401);
+assert.equal((await send('a',profile,'cross-site')).status,403);
+assert.equal((await send('a',{...profile,nickname:'<script>'})).status,400);
+assert.equal((await send('a',{...profile,interest:'Admin'})).status,400);
+assert.deepEqual(await (await send('a',profile)).json(),{role:'Buyer',profile:{nickname:'अखिलेश',interest:'Buy'}});
+assert.equal((await (await send('b')).json()).profile,null);
+assert.equal((await (await send('a',{...profile,nickname:'Tester'})).json()).profile.nickname,'Tester');
+assert.equal((await (await send('owner')).json()).registrations,1);
+console.log('Account registration, privacy, updates and role checks passed');
