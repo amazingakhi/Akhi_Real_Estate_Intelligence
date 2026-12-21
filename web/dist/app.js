@@ -56,7 +56,7 @@ function start(data){
  for(const id of ['query','cap','city','sort','bhk','kind','minarea'])$(id).oninput=()=>{page=0;listings()};
  $('clear').onclick=resetList;$('next').onclick=()=>{page++;listings()};$('prev').onclick=()=>{page--;listings()};
  $('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['City,INR per sqft,YoY %,6m %,Cost INR,Area in budget,Balance INR,Budget lakh,Target sqft,Period,Source',...shown.map(c=>[...Object.values(c),$('budget').value,$('area').value,reportPeriod,data.source].join(','))].join('\n')],{type:'text/csv'}));a.download='AREI-NCR.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
- initResearch();initAdvisor();if(typeof initDesk==='function')initDesk();labelSaved();compare();initLens(data);if(typeof initFinance==="function")initFinance();$('loading').hidden=true;$('overview').hidden=false;initLocale()
+ initResearch();initAdvisor();if(typeof initDesk==='function')initDesk();labelSaved();compare();initLens(data);if(typeof initFinance==="function"){initFinance();if(typeof initPlans==="function")initPlans()}$('loading').hidden=true;$('overview').hidden=false;initLocale()
 }
 fetch('data.json',{cache:'no-cache'}).then(r=>r.json()).then(start).catch(()=>{$('loading').textContent='The archive could not load. Refresh to retry.'});
 let reportPeriod='H1 2026';
