@@ -22,3 +22,49 @@ nav button{font-size:12px;padding:15px 1px;white-space:normal;min-height:56px}na
 @media(max-width:800px){.sky:before{background:linear-gradient(90deg,#071e34dd,#071e3438),linear-gradient(0deg,#071e34f5,transparent 78%),var(--photos) 29% 0 / auto 205%}}
 .lens{margin-top:22px}.lens .between{gap:10px;flex-wrap:wrap}.lens select{width:auto;max-width:100%}.lensGrid{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:14px;margin-top:14px}.lensGrid article{padding:18px;background:var(--base);border-radius:14px}.lensGrid b{color:var(--accent)}.lensGrid strong{display:block;font-size:clamp(19px,2vw,28px);margin:9px 0}.lensGrid p{margin:10px 0}.lensGrid a{color:var(--accent)}.lensGrid label{display:block;font-size:14px}.lensGrid label input{width:100%;margin:4px 0 8px}.lensGrid label:first-child{flex:2}.lensGrid label:last-child{flex:1}.lensGrid small{color:var(--muted)}#lensPast{max-height:260px;overflow:auto}
 @media(max-width:800px){.lensGrid{grid-template-columns:1fr}.lensGrid article{padding:14px}.lens{padding:14px}}
+#financeBox{background:var(--base);color:var(--ink);width:min(1010px,96vw);max-width:96vw;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;padding:0;border:0;border-radius:20px;box-shadow:0 20px 70px #0004}
+#financeBox::backdrop{background:#05192dba}
+body:has(#financeBox[open]){overflow:hidden}
+.finHead,.finIntro{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.finHead{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--edge);padding:14px 24px}
+.finHead button,.finIntro button{flex-shrink:0}
+.finBody{padding:20px}
+.finEstimate{background:#0b2c42;color:white;padding:20px;border-radius:16px}
+.finEstimate p,.finEstimate summary{color:#d0e1eb}
+.finEstimate button{background:#8de9ca;color:#0b2c42}
+#financeBox .finEstimate label{color:#d4e9f3}
+.finBody h3{margin:0;font-size:18px;letter-spacing:-.3px}
+.finBody p,.finIntro,.finBody summary{font-size:14px;line-height:1.55}
+.finIntro{padding:14px 0;color:var(--muted)}
+.finLayout{display:grid;grid-template-columns:1fr 1.12fr;gap:16px;align-items:start}
+.finLayout>*{min-width:0;background:var(--surface);border:1px solid var(--edge);border-radius:14px;padding:18px}
+.finControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 20px}
+.finEstimate .finControls{grid-template-columns:1.4fr 1.3fr .7fr 1fr;margin:15px 0}
+#financeBox label{display:flex;flex-direction:column;justify-content:flex-end;color:var(--muted);font-size:14px;gap:5px}
+#financeBox input,#financeBox select{width:100%;font-size:16px;border-radius:8px;padding:9px;min-height:44px;margin:0;border:1px solid var(--edge);color:var(--ink);background:var(--base)}
+#financeBox input:invalid{border:2px solid #c6754a}
+#finBand{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#finBand strong{color:#8de9ca;font-size:24px;margin-right:12px}
+.finBody summary{font-weight:650;cursor:pointer;margin-top:9px}
+#finNumbers>div:not(.finKpis,.finBar){display:flex;justify-content:space-between;align-items:baseline;font-size:14px;padding:8px 0;gap:10px;border-bottom:1px solid var(--edge)}
+#finNumbers b{font-size:16px;overflow-wrap:anywhere;text-align:right}
+#finNumbers>div:last-child{color:var(--accent);font-weight:700}
+.finKpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.finKpis div{background:var(--soft);padding:12px;border-radius:10px;display:grid;align-content:space-between;font-size:14px}
+#finNumbers .finKpis b{font-size:clamp(18px,2.1vw,24px);text-align:left;margin-top:6px}
+.finBar{height:9px;border-radius:8px;background:#eab66e;overflow:hidden;margin:16px 0 8px}
+.finBar i{display:block;background:#098b78;height:100%}
+.finResults p,.finTable button{margin-top:14px}
+.finTable{padding:10px 4px}
+#finRows{overflow:auto;max-height:300px;margin-top:12px}
+#finRows table{width:100%;font-size:14px;border-collapse:collapse}
+#finRows td,#finRows th{text-align:right;white-space:nowrap;padding:9px;border-bottom:1px solid var(--edge)}
+#finRows th{position:sticky;top:0;background:var(--surface)}
+#spec .finButton{margin-top:12px}
+#lab>.heading,.finEstimate>.between{flex-wrap:wrap}
+@media(max-width:740px){
+ .finHead{padding:10px 14px}.finHead h2{font-size:18px}.finBody{padding:10px}.finLayout{grid-template-columns:1fr}
+ .finEstimate .finControls{grid-template-columns:repeat(2,minmax(0,1fr))}.finEstimate,.finLayout>*{padding:13px}
+ .finControls{gap:9px}.finIntro{flex-wrap:wrap}.finKpis{grid-template-columns:repeat(2,minmax(0,1fr))}.finKpis div{padding:9px}
+ .lens .finButton{width:100%}
+}
