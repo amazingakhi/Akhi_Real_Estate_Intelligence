@@ -62,8 +62,9 @@ function initResearch(){
  };
  $('closeReport').onclick=()=>$('reportBox').close();
  $('saveReport').onclick=()=>{
-  const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AREI locality report</title><style>body{max-width:740px;margin:30px auto;padding:18px;color:#10334a;font:16px/1.5 system-ui;overflow-wrap:anywhere}article{border-top:1px solid #cadbd9;break-inside:avoid}strong,.eyebrow{color:#067465;font-weight:bold}</style><body>'+$('paper').innerHTML+'</body></html>';
-  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));link.download='AREI-locality-report.html';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),6000)
+  const homes=!!$('paper').querySelector('.cmpScroll');
+  const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AREI '+(homes?'home comparison':'locality report')+'</title><style>.cmpScroll{overflow:auto}table{border-collapse:collapse;text-align:right;width:100%}td,th{padding:9px;border-bottom:1px solid #cedde0}th:first-child{text-align:left}@media print{.cmpScroll{overflow:visible}td,th{padding:5px;font-size:11pt}}body{max-width:740px;margin:30px auto;padding:18px;color:#10334a;font:16px/1.5 system-ui;overflow-wrap:anywhere}article{border-top:1px solid #cadbd9;break-inside:avoid}strong,.eyebrow{color:#067465;font-weight:bold}</style><body>'+$('paper').innerHTML+'</body></html>';
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));link.download=homes?'AREI-home-comparison.html':'AREI-locality-report.html';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),6000)
  };
  $('printReport').onclick=()=>window.print();
  const inputs=['advCount','proCount','spend'].map($);
