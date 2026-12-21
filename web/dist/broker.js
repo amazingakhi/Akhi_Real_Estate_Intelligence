@@ -45,7 +45,7 @@ function initDesk(){
  <p>Only invited members can see approved homes. Approval does not verify price or availability.</p><p>No contact details are shared.</p>
  <b role="status" id="boardNotice"></b><div id="boardContent"></div></section>
  <div class="columns"><div><div class="between"><h2>Inventory</h2><button class="outline" id="stockCsv">Export active CSV</button></div><div id="stockCards"></div><p>CSV includes active homes and sources only. Enquiries stay private.</p></div>
- <div><h2>Enquiries</h2><div id="requestCards"></div></div></div>
+ <div><h2>Private follow-ups</h2><div id="requestCards"></div></div></div>
  <dialog id="entryBox" aria-labelledby="entryTitle"><form id="entryForm">
  <h2 id="entryTitle"></h2><p>Use only authorised data. Leave out names, phone numbers and exact addresses.</p>
  <div id="entryFields"></div><p id="entryError" role="alert"></p>
@@ -299,8 +299,65 @@ function initDesk(){
   draw()
  }
  setInterval(()=>{
-  if(!local&&!document.hidden&&current==='desk'&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
+  if(!local&&!document.hidden&&current==='desk'&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.querySelector('[data-confirm]')&&![...content.querySelectorAll('#inbox12 input[type=datetime-local]')].some(el=>el.value)&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
  },120000);
+ Object.assign(ui,{
+  'Enquiry inbox':'पूछताछ इनबॉक्स','All enquiries':'सभी पूछताछ','Sent':'भेजी गई','Received':'मिली हुई',
+  'Needs action':'कार्रवाई बाकी','Visits':'विज़िट','Upcoming':'आने वाली','Proposed':'प्रस्तावित','Confirmed':'तय','Cancelled':'रद्द',
+  'Suggest visit':'समय भेजें','Visit time (IST)':'विज़िट का समय (IST)','Confirm visit':'समय स्वीकार करें',
+  'Cancel visit':'विज़िट रद्द करें','Confirm cancellation':'रद्द करने की पुष्टि करें','Past slot':'समय बीत गया',
+  'No enquiries in this view.':'यहाँ कोई पूछताछ नहीं है।','Search by city or locality':'शहर या इलाके से खोजें',
+  'Choose a future time within 30 days.':'अगले 30 दिनों में कोई समय चुनें।',
+  'Only active approved listings appear here. Times are in IST.':'केवल सक्रिय मंज़ूर लिस्टिंग दिखती हैं। समय भारतीय मानक समय में है।',
+  'Reply or schedule visits here.':'यहाँ जवाब दें या विज़िट तय करें।','View inbox':'इनबॉक्स देखें',
+  'Private follow-ups':'निजी फॉलो-अप','Awaiting confirmation':'पुष्टि बाकी','Reset filters':'फ़िल्टर हटाएँ'
+ });
+ let view='all',query12='',lastInboxUser='';
+ const liveVisit=m=>['Proposed','Confirmed'].includes(m.visit_state)&&Date.parse(m.visit_at)>Date.now();
+ const todo=m=>liveVisit(m)?m.visit_state==='Proposed'&&!!m.outgoing:
+  !m.outgoing&&(m.answer==='Waiting'||(m.purpose==='Request a visit'&&m.answer==='Visit possible'&&!m.visit_at));
+ const ist=s=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+ function thread(m){
+  const timed=liveVisit(m),visit=m.purpose==='Request a visit';
+  let controls='';
+  if(timed){
+   if(m.outgoing&&m.visit_state==='Proposed')controls=action('acceptVisit',m.id,'Confirm visit')+action('declineVisit',m.id,'Decline');
+   else controls=action('cancelVisit',m.id,'Cancel visit')
+  }else if(m.outgoing)controls=action('cancel',m.id,'Cancel enquiry');
+  else {
+   controls=menu(['Available','Unavailable','Visit possible','Price negotiable','Fixed price'])+action('reply',m.id,'Reply');
+   if(visit)controls+='<label><span>Visit time (IST)</span><input type="datetime-local" required></label>'+action('propose',m.id,'Suggest visit')
+  }
+  return `<article class="thread12"><div class="between"><b>${m.outgoing?'Sent':'Received'}</b><small>#${esc(m.id.slice(0,8))}</small></div>
+   <h4>${title(m)}</h4><p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
+   <strong>${esc(m.purpose)}</strong> · <span>${esc(m.answer)}</span>
+   ${m.visit_at?`<p class="slot12"><b>${esc(m.visit_state)}</b> · ${ist(m.visit_at)} ${!timed&&Date.parse(m.visit_at)<=Date.now()?'<span>Past slot</span>':''}</p>`:''}
+   <div class="tools" data-time="${m.visit_at||''}">${controls}</div></article>`
+ }
+ function inbox(data){
+  if(lastInboxUser!==identity){query12='';view='all';lastInboxUser=identity}
+  const messages=data.messages;
+  const filters=[['all','All enquiries',()=>true],['todo','Needs action',todo],['sent','Sent',m=>m.outgoing],['received','Received',m=>!m.outgoing],['visits','Visits',m=>m.purpose==='Request a visit'],['upcoming','Upcoming',m=>liveVisit(m)&&m.visit_state==='Confirmed']];
+  const zone=$('inbox12');
+  zone.innerHTML=`<div class="between"><h3>Enquiry inbox</h3><b>${messages.length}</b></div>
+   <small>Only active approved listings appear here. Times are in IST.</small>
+   <div class="tools">${filters.map(([k,label,fn])=>`<button class="outline" data-view="${k}"><span>${label}</span> · ${messages.filter(fn).length}</button>`).join('')}</div>
+   <div class="tools"><label><span>Search by city or locality</span><input type="search" maxlength="65" id="find12"></label><button class="outline" id="reset12">Reset filters</button></div>
+   <div class="threads12" id="threads12"></div>`;
+  const find=$('find12');find.value=query12;
+  function draw(){
+   query12=find.value;
+   for(const b of zone.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(view===b.dataset.view));
+   const filter=filters.find(f=>f[0]===view)[2];
+   const visible=messages.filter(m=>filter(m)&&(m.city+' '+m.place).toLowerCase().includes(query12.trim().toLowerCase()));
+   if(view==='upcoming')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
+   $('threads12').innerHTML=visible.map(thread).join('')||'<p role="status">No enquiries in this view.</p>'
+  }
+  find.oninput=draw;
+  $('reset12').onclick=()=>{view='all';find.value='';draw()};
+  for(const b of zone.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;draw()};
+  draw()
+ }
  function card(c,data){
   const messages=data.messages.filter(m=>m.listing===c.id);
   const tools=[];
@@ -314,7 +371,7 @@ function initDesk(){
   <span class="tagline">${c.fresh?c.status:'Hidden or expired'}</span><h3>${title(c)}</h3>
   <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
   <div class="tools">${tools.join('')}</div>
-  ${messages.map(m=>`<div class="boardMsg"><b>${m.purpose}</b> · <span>${m.answer}</span><p>${esc(m.created_at)} UTC</p><div class="tools">${m.outgoing?action('cancel',m.id,'Cancel enquiry'):menu(['Available','Unavailable','Visit possible','Price negotiable','Fixed price'])+action('reply',m.id,'Reply')}</div></div>`).join('')}</div></article>`
+  ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}</div></article>`
  }
  async function compress(file){
   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('photo');
@@ -341,7 +398,7 @@ function initDesk(){
    if(token!==sequence)return;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<div id="membership"></div><details id="sendOffer"><summary>Photo &amp; review</summary>
+   content.innerHTML=`<section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Photo &amp; review</summary>
    ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
    <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
@@ -351,7 +408,7 @@ function initDesk(){
    <div id="approvedSearch"></div>
    ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin)))))}
    <p>Withdrawn listings lose their photo and board enquiries.</p>`;
-   roles(data);searchBoard(data);
+   roles(data);inbox(data);searchBoard(data);
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
    if(homes.length){
@@ -375,15 +432,31 @@ function initDesk(){
   try{
    const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1'},body});
    if(!r.ok)throw Error();
-   await refreshBoard()
+   if(op==='ask'){view='sent';query12=''}
+   if(op==='acceptVisit'){view='upcoming';query12=''}
+   await refreshBoard();
+   if(['ask','reply','propose','acceptVisit','declineVisit','cancelVisit','cancel'].includes(op))$('inbox12')?.scrollIntoView({block:'start'})
   }catch{notice5.textContent='Could not update. Refresh and try again.'}
   finally{busy=false;boardPanel.inert=false}
  }
  content.onclick=e=>{
+  if(e.target.closest('[data-inbox]')){$('reset12').click();$('inbox12').scrollIntoView({block:'start'});return}
   const b=e.target.closest('button[data-op]');if(!b)return;
   const {op,item}=b.dataset;
   if(['withdraw','cancel'].includes(op)&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm delete';return}
-  changeBoard(op,item,b.parentElement.querySelector('select')?.value||'')
+  if(op==='cancelVisit'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm cancellation';return}
+  let value=b.parentElement.querySelector('select')?.value||'';
+  if(op==='propose'){
+   const field=b.parentElement.querySelector('input');
+   if(!field.reportValidity())return;
+   const time=Date.parse(field.value+'+05:30');
+   if(!Number.isFinite(time)||time<=Date.now()||time>Date.now()+30*86400000){
+    notice5.textContent='Choose a future time within 30 days.';notice5.scrollIntoView({block:'center'});return
+   }
+   value=new Date(time).toISOString()
+  }
+  if(['cancelVisit','acceptVisit','declineVisit'].includes(op))value=b.parentElement.dataset.time;
+  changeBoard(op,item,value)
  };
  $('refreshOffers').onclick=refreshBoard;
  const browse=document.createElement('button');browse.className='solid';browse.textContent='Listing board';
