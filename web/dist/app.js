@@ -35,6 +35,7 @@ function listings(){
  $('prev').disabled=!pos;$('next').disabled=pos+12>=list.length;
  $('count').textContent=list.length?(pos+1)+'–'+Math.min(pos+12,list.length)+' of '+fmt(list.length):'0 matches';
  $('results').innerHTML=list.slice(pos,pos+12).map(homeCard).join('')||'<p>'+(current==='saved'&&!saved.size?'Save a listing to see it here.':city&&!rows.some(r=>r[0]===city)?'Only city benchmarks are available here.':'No matching listings. Try resetting filters.')+'</p>';
+ refreshShortlist?.();
  all('[data-open]').forEach(el=>el.onclick=()=>openRecord(rows[+el.dataset.open]));
  all('[data-save]').forEach(e=>e.onclick=()=>{const k=rows[+e.dataset.save].key;if(saved.has(k))saved.delete(k);else saved.add(k);try{localStorage.setItem('arei.v1',JSON.stringify([...saved]))}catch{$('coverage').textContent='Saved for this session only.'}labelSaved();listings()})
 }
@@ -56,7 +57,7 @@ function start(data){
  for(const id of ['query','cap','city','sort','bhk','kind','minarea'])$(id).oninput=()=>{page=0;listings()};
  $('clear').onclick=resetList;$('next').onclick=()=>{page++;listings()};$('prev').onclick=()=>{page--;listings()};
  $('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['City,INR per sqft,YoY %,6m %,Cost INR,Area in budget,Balance INR,Budget lakh,Target sqft,Period,Source',...shown.map(c=>[...Object.values(c),$('budget').value,$('area').value,reportPeriod,data.source].join(','))].join('\n')],{type:'text/csv'}));a.download='AREI-NCR.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
- initResearch();initAdvisor();if(typeof initDesk==='function')initDesk();labelSaved();compare();initLens(data);if(typeof initFinance==="function"){initFinance();if(typeof initPlans==="function")initPlans()}$('loading').hidden=true;$('overview').hidden=false;initLocale()
+ refreshShortlist=initShortlist();initResearch();initAdvisor();if(typeof initDesk==='function')initDesk();labelSaved();compare();initLens(data);if(typeof initFinance==="function"){initFinance();if(typeof initPlans==="function")initPlans()}$('loading').hidden=true;$('overview').hidden=false;initLocale()
 }
 fetch('data.json',{cache:'no-cache'}).then(r=>r.json()).then(start).catch(()=>{$('loading').textContent='The archive could not load. Refresh to retry.'});
 let reportPeriod='H1 2026';
@@ -112,3 +113,103 @@ function initLens(data){
  }
  refresh();setInterval(()=>{if(current==='overview')refresh()},120000)
 }
+
+// Compare archive records independently of the current filter, page or Saved list.
+function comparisonLoan(r,percent,rate,term){
+ const price=r[5],down=price*(percent/100);
+ const {principal,emi,interest}=analyseHome({price,down,rate,term,rent:0,vacancy:0,expenses:0,fees:0,years:1,growth:0,selling:0});
+ return {down,principal,emi,interest,total:price+interest,unit:price/r[4]}
+}
+function initShortlist(){
+ const key='arei.compare.v1',byKey=new Map(rows.map(r=>[r.key,r]));
+ let picks=[];
+ try{
+  const keys=JSON.parse(localStorage.getItem(key));
+  if(Array.isArray(keys))picks=[...new Set(keys.map(k=>byKey.get(k)).filter(Boolean))].slice(0,3)
+ }catch{}
+ const area=document.createElement('section');
+ area.id='shortlist';area.className='panel';
+ $('archive').querySelector('.heading').after(area);
+ area.innerHTML=`<div class="cmpHead"><div><strong>Compare homes</strong> <b id="pickCount" role="status"></b></div>
+ <button id="clearPicks" class="outline">Clear comparison</button></div>
+ <div id="pickList"></div><small id="pickNotice"></small>
+ <div id="sideBySide" hidden>
+ <div id="cmpInputs">
+ <label><span>Down payment (%)</span><input type="number" required min="0" max="100" step="any" value="20" id="cmpDown"></label>
+ <label><span>Annual interest (%)</span><input type="number" required min="0" max="100" step="any" value="8.5" id="cmpRate"></label>
+ <label><span>Loan years</span><input type="number" required min="1" max="40" step="1" value="20" id="cmpYears"></label></div>
+ <div id="cmpTable" aria-live="polite"></div>
+ <button class="solid" id="cmpReport">Preview report</button></div>`;
+ Object.assign(ui,{'Compare homes':'घरों की तुलना','Clear comparison':'तुलना हटाएँ','Add to comparison':'तुलना में जोड़ें',
+ 'Remove from comparison':'तुलना से हटाएँ','Select two or three homes below.':'नीचे दो या तीन घर चुनें।',
+ 'Remove a home to choose another.':'दूसरा घर चुनने के लिए एक हटाएँ।',
+ 'Loan years':'लोन की अवधि (वर्ष)','Preview report':'रिपोर्ट देखें','Down payment (%)':'डाउन पेमेंट (%)',
+ 'Annual interest (%)':'सालाना ब्याज (%)','Session only':'सिर्फ़ इस सत्र के लिए'});
+ const inputs=['cmpDown','cmpRate','cmpYears'].map($);
+ const tr=(en,hi)=>hindi?hi:en;
+ const money=n=>'₹'+fmt(Math.round(n));
+ function paint(){
+  const valid=inputs.every(el=>el.validity.valid);
+  $('cmpReport').disabled=!valid||picks.length<2;
+  if(picks.length<2){$('cmpTable').replaceChildren();return}
+  if(!valid){$('cmpTable').textContent=tr('Use 0–100% and 1–40 whole years.','0–100% और 1–40 पूरे वर्ष लिखें।');return}
+  const args=inputs.map(el=>el.valueAsNumber);
+  const stats=picks.map(r=>comparisonLoan(r,...args));
+  const low=Math.min(...stats.map(x=>x.unit));
+  const line=(name,fn)=>'<tr><th scope="row">'+name+'</th>'+picks.map((r,i)=>'<td>'+fn(r,stats[i])+'</td>').join('')+'</tr>';
+  $('cmpTable').innerHTML=`<div class="cmpScroll" tabindex="0"><table><thead><tr><th scope="col">AREI</th>${picks.map(r=>'<th scope="col">'+esc(r[1])+'<br>#'+(r.idx+1)+'</th>').join('')}</tr></thead><tbody>`+
+   line(tr('Home','घर'),r=>esc(r[2])+' · '+r[3]+' BHK')+
+   line(tr('Area','क्षेत्रफल'),r=>fmt(r[4])+' sq ft')+
+   line(tr('Asking price','माँगी गई कीमत'),r=>money(r[5]))+
+   line(tr('Per sq ft','प्रति वर्ग फुट'),(_,s)=>money(s.unit)+(s.unit===low?'<br><b>'+tr('Lowest rate','सबसे कम दर')+'</b>':''))+
+   line(tr('Down payment','डाउन पेमेंट'),(_,s)=>money(s.down))+
+   line(tr('Loan','लोन'),(_,s)=>money(s.principal))+
+   line(tr('Monthly EMI','मासिक EMI'),(_,s)=>'<strong>'+money(s.emi)+'</strong>')+
+   line(tr('Total interest','कुल ब्याज'),(_,s)=>money(s.interest))+
+   line(tr('Price + interest','कीमत + ब्याज'),(_,s)=>money(s.total))+
+   '</tbody></table></div><p class="note">'+tr('Gurugram archive · Historical asking prices. Fixed rate, no fees or taxes. Confirm price and availability.','गुरुग्राम के पुराने भाव। स्थिर ब्याज दर। टैक्स और शुल्क अलग हैं। कीमत और उपलब्धता की पुष्टि करें।')+'</p>';
+ }
+ function sync(){
+  $('pickCount').textContent=picks.length+' / 3';
+  $('clearPicks').hidden=!picks.length;
+  $('pickList').innerHTML=picks.map(r=>'<button class="outline" data-drop="'+r.idx+'">'+esc(r[1])+' · #'+(r.idx+1)+' ×</button>').join('');
+  $('pickNotice').textContent=picks.length<2?'Select two or three homes below.':picks.length===3?'Remove a home to choose another.':'';
+  $('sideBySide').hidden=picks.length<2;
+  for(const btn of all('[data-pick]')){
+   const on=picks.includes(rows[+btn.dataset.pick]);
+   btn.setAttribute('aria-pressed',String(on));btn.disabled=!on&&picks.length===3;
+   btn.textContent=on?'Remove from comparison':'Add to comparison'
+  }
+  paint()
+ }
+ function toggle(r){
+  if(!r)picks=[];
+  else if(picks.includes(r))picks=picks.filter(item=>item!==r);
+  else if(picks.length<3)picks.push(r);
+  sync();
+  try{localStorage.setItem(key,JSON.stringify(picks.map(item=>item.key)))}catch{$('pickNotice').textContent='Session only'}
+ }
+ $('pickList').onclick=e=>{const b=e.target.closest('[data-drop]');if(b)toggle(rows[+b.dataset.drop])};
+ $('clearPicks').onclick=()=>toggle(null);
+ $('cmpInputs').oninput=paint;
+ $('cmpReport').onclick=()=>{
+  const [down,rate,years]=inputs.map(el=>el.valueAsNumber);
+  $('paper').innerHTML='<div class="eyebrow">AREI · '+new Date().toLocaleDateString('en-IN')+'</div><h1>'+tr('Home comparison','घरों की तुलना')+'</h1><p>'+down+tr('% down · ','% डाउन पेमेंट · ')+rate+tr('% annual interest · ','% सालाना ब्याज · ')+years+tr(' years',' वर्ष')+'</p>'+$('cmpTable').innerHTML;
+  $('reportBox').showModal()
+ };
+ $('language').addEventListener('click',()=>queueMicrotask(paint));
+ $('results').addEventListener('click',e=>{
+  const button=e.target.closest('[data-pick]');
+  if(!button)return;
+  toggle(rows[+button.dataset.pick]);
+  if(picks.length>=2&&button.getAttribute('aria-pressed')==='true')area.scrollIntoView({block:'start'})
+ });
+ return ()=>{
+  for(const open of all('[data-open]')){
+   const b=document.createElement('button');b.className='outline';b.dataset.pick=open.dataset.open;
+   open.parentElement.after(b)
+  }
+  sync()
+ }
+}
+let refreshShortlist;
