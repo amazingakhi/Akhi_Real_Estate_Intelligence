@@ -12,7 +12,38 @@ const key=id=>'listing/'+id+'.jpg';
 const fields=['city','place','kind','beds','area','price','date'];
 const allowed=['Check availability','Request a visit','Ask about price'];
 const responses=['Available','Unavailable','Visit possible','Price negotiable','Fixed price'];
-export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
+// Only test credentials are accepted. No buyer/seller contact details go to the gateway.
+const testEnabled=env=>/^rzp_test_[a-zA-Z0-9]+$/.test(env.AREI_TEST_KEY_ID||'')&&!!env.AREI_TEST_KEY_SECRET;
+async function testPayment(env,sql,actor,id){
+ if(!testEnabled(env))return fail(503);
+ const sale=await sql('SELECT fee_paise,test_paid_at FROM sale_reports WHERE listing=? AND seller=?',id,actor).first();
+ if(!sale?.fee_paise||sale.fee_paise<100)return fail(409);
+ if(sale.test_paid_at)return send({status:'paid'});
+ const endpoint='https://api.razorpay.com/v1/payment_links/';
+ const reference='ar'+id.replaceAll('-','');
+ const headers={Authorization:'Basic '+btoa(env.AREI_TEST_KEY_ID+':'+env.AREI_TEST_KEY_SECRET),'Content-Type':'application/json'};
+ const call=async(path,body)=>{
+  const response=await fetch(endpoint+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(7000)});
+  if(!response.ok)throw Error('Test provider unavailable');
+  return response.json()
+ };
+ const found=await call('?reference_id='+reference);
+ if(!Array.isArray(found.payment_links))return fail(502);
+ const links=found.payment_links.filter(x=>x.reference_id===reference);
+ if(links.length>1)return fail(409);
+ const link=links[0]||await call('',{amount:sale.fee_paise,currency:'INR',reference_id:reference,
+  accept_partial:false,description:'AREI seller commission test',notify:{sms:false,email:false},reminder_enable:false});
+ if(link.reference_id!==reference||link.currency!=='INR'||link.amount!==sale.fee_paise)return fail(409);
+ if(link.status==='paid'&&link.amount_paid===sale.fee_paise){
+  await sql('UPDATE sale_reports SET test_paid_at=CURRENT_TIMESTAMP WHERE listing=? AND seller=? AND fee_paise=? AND test_paid_at IS NULL',id,actor,sale.fee_paise).run();
+  return send({status:'paid'})
+ }
+ if(link.status!=='created'||!/^https:\/\/rzp\.io\/[a-zA-Z0-9_/-]+$/.test(link.short_url))return fail(409);
+ return send({status:'created',url:link.short_url})
+}
+const rateSQL='COALESCE((SELECT bps FROM commission_policy WHERE id=1),50)';
+export async function board(req,env){
+ const {DB,BUCKET,AREI_REVIEWER}=env;
  const actor=req.headers.get('oai-authenticated-user-id');
  if(!actor)return fail(401);
  const admin=!!AREI_REVIEWER && req.headers.get('oai-authenticated-user-email')?.toLowerCase()===AREI_REVIEWER.toLowerCase();
@@ -45,11 +76,16 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
    const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
-     i.visit_at,i.visit_state,i.reported_price,json_extract(l.snapshot,'$.city') AS city,
+     i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
-   const sales=await sql('SELECT listing,price,recorded,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+   const sales=await sql('SELECT listing,price,recorded,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+   const policy=await sql('SELECT bps,revision FROM commission_policy WHERE id=?',1).first()||{bps:50,revision:0};
+   const ledger=admin?(await sql('SELECT listing,price,recorded,fee_bps,fee_paise,test_paid_at FROM sale_reports ORDER BY recorded DESC,listing LIMIT ?',100).all()).results:undefined;
+   const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,
+    COALESCE(SUM(CASE WHEN test_paid_at IS NOT NULL THEN fee_paise ELSE 0 END),0) AS simulated
+    FROM sale_reports WHERE ?=1`,+admin).first():undefined;
    const totals=admin?await sql('SELECT COUNT(*) AS deals,COALESCE(SUM(price),0) AS volume FROM sale_reports WHERE ?=1',+admin).first():undefined;
    const activity=admin?await sql(`SELECT
     (SELECT COUNT(*) FROM listings l WHERE l.status='Approved' AND ${current}) AS active,
@@ -58,10 +94,17 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
     COALESCE(SUM(CASE WHEN i.visit_state='Confirmed' THEN 1 ELSE 0 END),0) AS visits
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
-   return send({admin,activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
+  if(op==='rate'){
+   if(!admin)return fail(403);
+   const data=await req.json().catch(()=>null);
+   if(!Number.isInteger(data?.bps)||data.bps<0||data.bps>1000||!Number.isSafeInteger(data.revision)||data.revision<0)return fail(400);
+   if(!data.revision)return await updated(sql('INSERT OR IGNORE INTO commission_policy(id,bps,revision) VALUES(1,?,1)',data.bps));
+   return await updated(sql('UPDATE commission_policy SET bps=?,revision=revision+1 WHERE id=1 AND revision=?',data.bps,data.revision))
+  }
   if(op==='apply'){
    if(role!=='Buyer'&&role!=='Declined')return fail(403);
    const agency=(url.searchParams.get('value')||'').trim();
@@ -69,6 +112,7 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='testPayment')return await testPayment(env,sql,actor,id);
   if(op==='hide'){
    if(!admin)return fail(403);
    return await updated(sql("UPDATE listings SET status='Declined' WHERE id=? AND status='Approved'",id))
@@ -89,15 +133,16 @@ export async function board(req,{DB,BUCKET,AREI_REVIEWER}){
    const price=payload?.price;
    if(!Number.isSafeInteger(price)||price<1000||price>1e12)return fail(400);
    if(op==='reportSale'){
-    return await updated(sql(`UPDATE interests SET reported_price=? WHERE id IN (SELECT i.id ${active}
-     AND l.broker=? AND i.reported_price IS NULL)`,price,id,actor,actor,actor))
+    return await updated(sql(`UPDATE interests SET reported_price=?,fee_bps=${rateSQL} WHERE id IN (SELECT i.id ${active}
+     AND l.broker=? AND i.reported_price IS NULL AND ${rateSQL}=?)`,price,id,actor,actor,actor,payload.bps??-1))
    }
    if(op==='rejectSale'){
-    return await updated(sql(`UPDATE interests SET reported_price=NULL WHERE id IN (SELECT i.id ${active}
+    return await updated(sql(`UPDATE interests SET reported_price=NULL,fee_bps=NULL WHERE id IN (SELECT i.id ${active}
      AND i.reported_price=?)`,id,actor,actor,price))
    }
-   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price)
-    SELECT l.id,l.broker,i.buyer,i.reported_price ${active} AND i.buyer=? AND i.reported_price=?`,id,actor,actor,actor,price))
+   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price,fee_bps,fee_paise)
+    SELECT l.id,l.broker,i.buyer,i.reported_price,i.fee_bps,
+     CAST((i.reported_price*i.fee_bps+50)/100 AS INTEGER) ${active} AND i.buyer=? AND i.reported_price=? AND COALESCE(i.fee_bps,-1)=?`,id,actor,actor,actor,price,payload.bps??-1))
   }
   if(['grant','deny','suspend','restore'].includes(op)){
    if(!admin)return fail(403);
