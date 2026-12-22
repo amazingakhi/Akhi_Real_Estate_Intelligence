@@ -1,5 +1,9 @@
 'use strict';
+function inr14(paise){return '₹'+(paise/100).toLocaleString('en-IN',{maximumFractionDigits:2})}
+function date14(utc){return new Date(utc.replace(' ','T')+'Z').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}
+function state14(d){return d.fee_paise==null?'Prior report':!d.fee_paise?'No fee':d.test_paid_at?'Test paid':'Calculated'}
 function initAccount(){
+ Object.assign(ui,{'Automatic commission':'ऑटोमैटिक कमीशन','Commission ledger':'कमीशन रिकॉर्ड','Test mode':'टेस्ट मोड','Calculated':'गणना','Test payments':'टेस्ट भुगतान','Actual collection':'वास्तविक प्राप्ति','Seller fee (%)':'विक्रेता शुल्क (%)','Save test rate':'टेस्ट दर सेव करें','Example sale (₹ lakh)':'उदाहरण बिक्री (₹ लाख)','No real charges or bank transfers.':'कोई वास्तविक शुल्क या बैंक ट्रांसफ़र नहीं।','Entries appear when both sides confirm a sale.':'दोनों पक्षों की पुष्टि के बाद बिक्री यहाँ दिखेगी।','New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.':'नई रिपोर्ट पर सेव की गई दर लागू होगी। पुरानी दर नहीं बदलेगी। रोकने के लिए 0% रखें।'});
  const modal=$('accountBox'),form=$('registerForm'),status=$('reviewStatus'),root=$('reviewContent');
  const local=['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='8080';
  const live='https://arei-delhi-ncr.akhilesh-kum-9811.chatgpt.site';
@@ -76,12 +80,42 @@ function initAccount(){
    root.insertAdjacentHTML('afterbegin',`<section class="panel guide13"><h2>Marketplace activity</h2>
     <p>Active listings only · Counts update on refresh</p>
     <div class="reviewStats">${[['Active listings',b.activity.active],['Buyers who enquired',b.activity.buyers],['Buyers who messaged',b.activity.chatting],['Confirmed visits',b.activity.visits]].map(([label,n])=>'<div><span>'+label+'</span><strong>'+fmt(n)+'</strong></div>').join('')}</div>
-    <h2>Commission preview</h2>
-    <p>${b.totals.deals} mutually reported sales · ₹${fmt(b.totals.volume)} total reported value</p>
-    <label>Example seller fee (%)<input id="fee13" type="number" min="0" max="100" step="0.01" placeholder="Enter a rate"></label>
-    <p id="estimate13" role="status"></p><b>Collected through AREI · ₹0</b>
-    <p>Planning only. Reports are unverified. No charges, invoices or payouts are enabled.</p></section>`);
-   $('fee13').oninput=()=>{const el=$('fee13');$('estimate13').textContent=el.value&&el.validity.valid?'Estimated fee · ₹'+fmt(Math.round(b.totals.volume*el.valueAsNumber/100)):''};
+    </section><section id="commission14" class="panel guide13">
+     <div class="between"><h2>Automatic commission</h2><b class="badge14">Test mode</b></div>
+     <p>Seller rate · ${b.policy.bps/100}% · ${b.totals.deals} reported sales · ₹${fmt(b.totals.volume)} reported value</p>
+     <div class="reviewStats">${[['Calculated',b.earnings.calculated],['Test payments',b.earnings.simulated],['Actual collection',0]].map(([k,n])=>'<div><span>'+k+'</span><strong>'+inr14(n)+'</strong></div>').join('')}</div>
+     <p>${b.testEnabled?'Test gateway configured':'Test gateway disconnected'} · <span>No real charges or bank transfers.</span></p>
+     <form id="feeForm14">
+      <label><span>Seller fee (%)</span><input id="bps14" type="number" min="0" max="10" step="0.01" required value="${b.policy.bps/100}"></label>
+      <label><span>Example sale (₹ lakh)</span><input id="sample14" type="number" min="0.01" max="10000000" step="0.01" value="50"></label>
+      <button class="solid" type="submit">Save test rate</button>
+     </form>
+     <p id="calc14" role="status"></p>
+     <small>New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.</small>
+     <div class="between"><h3>Commission ledger</h3><button id="csv14" class="outline" ${b.ledger.length?'':'disabled'}>Download CSV</button></div>
+     ${b.ledger.length?`<p>Latest 100 confirmed reports · IST</p><div class="cmpScroll"><table><thead><tr>${['Sale ID','Date','Sale value','Rate','Commission','Status'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${b.ledger.map(d=>`<tr><td>#${esc(d.listing.slice(0,8))}</td><td>${date14(d.recorded)}</td><td>₹${fmt(d.price)}</td><td>${d.fee_bps==null?'—':d.fee_bps/100+'%'}</td><td>${d.fee_paise==null?'—':inr14(d.fee_paise)}</td><td>${state14(d)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Entries appear when both sides confirm a sale.</p>'}
+    </section>`);
+   function estimate(){
+    const rate=$('bps14'),price=$('sample14');
+    $('calc14').textContent=rate.validity.valid&&price.validity.valid&&price.value?
+      (hindi?'उदाहरण · ':'Example · ')+inr14(Math.round(Math.round(price.valueAsNumber*100000)*Math.round(rate.valueAsNumber*100)/100)):''
+   }
+   $('feeForm14').oninput=estimate;estimate();
+   $('feeForm14').onsubmit=async e=>{
+    e.preventDefault();if(posting)return;
+    const bps=Math.round($('bps14').valueAsNumber*100);
+    posting=true;root.inert=true;$('reloadAdmin').disabled=true;
+    try{
+     await request('board?op=rate',{method:'POST',headers:{'X-AREI-Board':'1','Content-Type':'application/json'},body:JSON.stringify({bps,revision:b.policy.revision})});
+     if(current==='admin')await dashboard(true)
+    }catch{status.textContent='Rate not confirmed. Refresh and check the current rate.'}
+    finally{posting=false;root.inert=false;$('reloadAdmin').disabled=false}
+   };
+   $('csv14').onclick=()=>{
+    const rows=b.ledger.map(x=>[x.listing,x.recorded,x.price,x.fee_bps==null?'':x.fee_bps/100,x.fee_paise==null?'':(x.fee_paise/100).toFixed(2),state14(x),0]);
+    const file=new Blob([['Listing,Reported UTC,Sale INR,Rate percent,Calculated INR,Test status,Actual received INR',...rows.map(x=>x.join(','))].join('\r\n')],{type:'text/csv'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AREI-test-commission.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+   };
    status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Active listings</span> '+b.activity.active+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
   }catch(e){if(token===revision)status.textContent=e.message==='403'?'Admin access required.':'Could not load reviews. Refresh to retry.'}
  }
