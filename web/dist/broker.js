@@ -375,7 +375,7 @@ function initDesk(){
   const amount=m.reported_price;
   const bps=amount?m.fee_bps:currentBps;
   chat.innerHTML=`<div class="between"><h2 id="chatTitle">Private chat</h2><button class="outline" id="close13">Close</button></div>
-   <strong>${title(m)} · ${lakh(m.price)}</strong>
+   <strong>${title(m)} · ${lakh(m.price)}</strong>${role15(m)}
    <p>${hindi?'पासवर्ड, OTP, पहचान पत्र या बैंक विवरण न भेजें।':'Keep passwords, OTPs, ID documents and bank details out of chat.'}</p>
    <div id="chatLog" role="log" aria-live="polite"></div>
    <form id="msgForm"><label><span>Your message</span><input id="message13" required maxlength="400" autocomplete="off"></label><button class="solid">Send message</button></form>
@@ -383,7 +383,7 @@ function initDesk(){
    <details><summary>Report completed sale</summary>
    <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
    <div id="estimate15"></div><p id="saleFee14" role="status"></p>
-   ${amount?`<p><span>Seller reported</span> · ₹${fmt(amount)}</p><div class="tools">
+   ${amount?`<p><span>${m.representation==='Broker'?'Broker reported':'Seller reported'}</span> · ₹${fmt(amount)}</p><div class="tools">
     ${m.outgoing?'<button id="confirm13" class="solid">Confirm amount</button>':''}
     <button id="reject13" class="outline">${m.outgoing?'Reject amount':'Withdraw report'}</button></div>`:
     m.outgoing?'<p>Waiting for the seller to report the final amount.</p>':'<form id="sell13"><label><span>Final price (₹)</span><input type="number" min="1000" max="1000000000000" required step="1" id="amount13"></label><button class="outline">Report completed sale</button></form>'}</details>`;
@@ -418,7 +418,7 @@ function initDesk(){
    if(visit)controls+='<label><span>Visit time (IST)</span><input type="datetime-local" required></label>'+action('propose',m.id,'Suggest visit')
   }
   return `<article class="thread12"><div class="between"><b>${m.outgoing?'Sent':'Received'}</b><small>#${esc(m.id.slice(0,8))}</small></div>
-   <h4>${title(m)}</h4><p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
+   <h4>${title(m)}</h4>${role15(m)}<p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
    <strong>${esc(m.purpose)}</strong> · <span>${esc(m.answer)}</span>
    ${m.visit_at?`<p class="slot12"><b>${esc(m.visit_state)}</b> · ${ist(m.visit_at)} ${!timed&&Date.parse(m.visit_at)<=Date.now()?'<span>Past slot</span>':''}</p>`:''}
    <button class="solid" data-chat="${m.id}" data-listing="${m.listing}">Chat &amp; sale</button>
@@ -496,7 +496,7 @@ function initDesk(){
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
-    ${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
+    ${role15(d)}${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
     ${data.testEnabled&&!d.test_paid_at&&d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:''}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
    <section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Post property</summary>
    ${homes.length?`<form id="photoForm">
