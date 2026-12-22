@@ -241,6 +241,42 @@ function initDesk(){
  const matches=(c,w)=>(!w.city||c.city===w.city)&&c.place.toLowerCase().includes(w.place.toLowerCase().trim())&&
    (!w.max||c.price<=Number(w.max)*100000)&&(!w.beds||c.beds==w.beds);
  let lastAccount='';
+ function performance18(data){
+  if(!data.performance||!['Broker','Admin'].includes(data.role))return '';
+  const live=data.cards.filter(c=>c.mine&&c.representation==='Broker'&&c.fresh&&c.status==='Approved');
+  const owned=new Set(live.map(c=>c.id)),leads=data.messages.filter(m=>!m.outgoing&&owned.has(m.listing));
+  const p=data.performance;
+  const stats=[
+   [live.length,'Active listings','सक्रिय लिस्टिंग'],
+   [leads.length,'Open enquiries','पूछताछ'],
+   [leads.filter(m=>m.answer==='Waiting').length,'Awaiting reply','जवाब बाकी'],
+   [leads.filter(m=>liveVisit(m)&&m.visit_state==='Confirmed').length,'Upcoming visits','तय विज़िट'],
+   [p.deals,'Confirmed sales','पुष्ट बिक्री'],
+   [p.ratings?p.rating+' / 5 ('+p.ratings+')':'—','Buyer rating','खरीदार रेटिंग'],
+   [inr14(p.brokerage),'Estimated brokerage','अनुमानित ब्रोकरेज']
+  ];
+  return `<section class="desk18"><h3>${hindi?'ब्रोकर प्रदर्शन':'Broker performance'}</h3>
+   <div class="stats18">${stats.map(([n,en,hi])=>`<div><small>${hindi?hi:en}</small><b>${n}</b></div>`).join('')}</div>
+   <small>${hindi?'पूछताछ और विज़िट सक्रिय लिस्टिंग की हैं। बिक्री और ब्रोकरेज अब तक के हैं। भुगतान नहीं हुआ।':'Enquiries and visits cover active listings on this board. Sales, ratings and estimated fees are all-time. No payout.'}</small></section>`
+ }
+ function saved18(data){
+  const cards=new Map(data.cards.map(c=>[c.id,c]));
+  return `<section class="desk18"><div class="between"><h3>${hindi?'आपके लिए घर':'Homes for you'}</h3><b>${data.searches.length} / 5</b></div>
+   <small>${hindi?'फ़िल्टर सेव करें। कीमत में गिरावट, नए घर और फिर कम कीमत को प्राथमिकता मिलती है।':'Save filters to match active homes. Price drops come first, then new matches, then lower asking prices.'}</small>
+   ${data.searches.map(s=>{
+    const w=s.filters,summary=[w.city||'NCR',w.place,w.beds&&w.beds+' BHK',w.max&&'≤ '+lakh(Number(w.max)*100000)].filter(Boolean).map(esc).join(' · ');
+    const fresh=s.matches.filter(x=>x.isNew).length,drops=s.matches.filter(x=>x.drop).length;
+    return `<article><div class="between"><strong>${summary}</strong><b>${s.matches.length} ${hindi?'मिलान':'matches'}</b></div>
+     <p>${fresh} ${hindi?'नए':'new'} · ${drops} ${hindi?'कीमत घटी':'price drops'} · ${hindi?'तुलना की तारीख':'Compared with'} ${ist(s.checked.replace(' ','T')+'Z')}</p>
+     ${s.matches.slice(0,3).map(m=>{
+      const c=cards.get(m.id);
+      return `<button class="pick18" type="button" data-pick18="${m.id}" data-search18="${s.id}"><img loading="lazy" src="/api/board?id=${m.id}" alt=""><span>${title(c)}<small>${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</small></span><span>${lakh(m.price)}<small>${m.drop?'↓ ₹'+fmt(m.drop):m.isNew?(hindi?'नया':'New'):''}</small></span></button>`
+     }).join('')||`<p>${hindi?'अभी कोई मिलान नहीं। खोज सेव है।':'No matches yet. This search stays saved.'}</p>`}
+     <div class="tools"><button class="outline" data-search18="${s.id}">${hindi?'सभी मिलान':'View matches'}</button>
+     ${fresh||drops?action('markSearch',s.id,hindi?'अभी की कीमत से तुलना शुरू करें':'Reset comparison to now'):''}
+     ${action('deleteSearch',s.id,hindi?'खोज हटाएँ':'Remove search')}</div></article>`
+   }).join('')}</section>`
+ }
  function searchBoard(data){
   if(lastAccount!==identity){searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity}
   const watchKey='arei.budget.1.'+identity;
@@ -252,17 +288,35 @@ function initDesk(){
   const checked=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   const approved=data.cards.filter(c=>c.fresh&&c.status==='Approved');
   const zone=$('approvedSearch');
-  zone.innerHTML=`<h3>Search active homes</h3><p>Only homes checked in the last 30 days are shown.</p>
+  zone.innerHTML=`${saved18(data)}<h3>Search active homes</h3><p>Only homes checked in the last 30 days are shown.</p>
   <div class="filterNcr"><label><span>City</span><select id="region6"><option value="">All cities</option>${Object.keys(points).map(city=>'<option value="'+city+'">'+city+'</option>').join('')}</select></label>
   <label><span>Locality</span><input id="place6" type="search" maxlength="65"></label>
   <label><span>Maximum ₹ lakh</span><input id="price6" type="number" min="0" step="any"></label>
-  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set([1,2,3,4,5,...approved.map(c=>Number(c.beds)),Number(watch?.beds),Number(bedrooms)].filter(Boolean))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label></div>
-  <div class="watch10"><div class="tools"><button type="button" id="watch10" class="solid">Watch this budget</button>
+  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set([1,2,3,4,5,...approved.map(c=>Number(c.beds)),Number(watch?.beds),Number(bedrooms),...data.searches.map(s=>Number(s.filters.beds))].filter(Boolean))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label></div>
+  <div class="watch10"><div class="tools"><button type="button" id="save18" class="solid">${hindi?'खाते में खोज सेव करें':'Save search to account'}</button>
+   <button type="button" id="watch10" class="outline">${hindi?'इस ब्राउज़र में बजट देखें':'Watch budget in this browser'}</button>
    <span><span>Checked</span> · ${checked} IST</span></div>
    <div role="status" id="alerts10"></div><small>This browser checks every 2 minutes while the board is visible and idle.</small></div>
   <div class="geo" id="map6"></div><p>City markers are approximate. Select a city to filter homes.</p><div id="street6"></div><div class="offers" id="hits6"></div>`;
   $('region6').value=searchCity;$('place6').value=searchPlace;$('price6').value=maxPrice;$('beds6').value=bedrooms;
   const filters=()=>({city:searchCity,place:searchPlace,max:maxPrice,beds:bedrooms});
+  let selected18=null;
+  $('save18').onclick=()=>{
+   const w=filters();
+   if(![w.city,w.place.trim(),w.beds,w.max].some(Boolean)||w.max&&Number(w.max)<=0){
+    $('alerts10').textContent=hindi?'पहले कोई फ़िल्टर चुनें।':'Choose a filter or enter a positive budget first.';return
+   }
+   changeBoard('saveSearch','','',JSON.stringify(w),{'Content-Type':'application/json'})
+  };
+  zone.onclick=e=>{
+   const btn=e.target.closest('[data-search18]');if(!btn)return;
+   selected18=data.searches.find(x=>x.id===btn.dataset.search18);
+   const w=selected18.filters;
+   $('region6').value=w.city;$('place6').value=w.place;$('price6').value=w.max;$('beds6').value=w.beds;
+   draw();
+   const target=btn.dataset.pick18?$('hits6').querySelector('[data-home18="'+btn.dataset.pick18+'"]'):$('street6');
+   target?.scrollIntoView({block:'center'})
+  };
   const ids=w=>approved.filter(c=>matches(c,w)).map(c=>c.id);
   const alertBox=$('alerts10');
   function showWatch(){
@@ -273,7 +327,7 @@ function initDesk(){
     <div class="tools"><button class="outline" id="matches10">Show matches</button><button class="outline" id="stop10">Stop alert</button></div>`;
    $('matches10').onclick=()=>{
     $('region6').value=watch.city;$('place6').value=watch.place;$('price6').value=watch.max;$('beds6').value=watch.beds;
-    draw();watch.seen=ids(watch);persist();$('street6').scrollIntoView({block:'center'})
+    selected18=null;draw();watch.seen=ids(watch);persist();$('street6').scrollIntoView({block:'center'})
    };
    $('stop10').onclick=()=>{watch=null;persist()}
   }
@@ -292,12 +346,12 @@ function initDesk(){
    const list=approved.filter(c=>matches(c,{...filters(),city:''}));
    $('map6').innerHTML=Object.entries(points).map(([city,[lat,lng]])=>`<button class="pin ${searchCity===city?'selected':''}" data-city="${city}" aria-pressed="${searchCity===city}" style="left:${17+(lng-77.0263)*130}%;top:${14+(28.6791-lat)*245}%"><span>${city} · ${list.filter(h=>h.city===city).length}</span></button>`).join('');
    $('street6').innerHTML=searchCity?'<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=12/'+points[searchCity].join('/')+'">Street map</a>':'';
-   const found=list.filter(c=>!searchCity||c.city===searchCity).sort((a,b)=>a.price-b.price);
+   const found=selected18?selected18.matches.map(m=>approved.find(c=>c.id===m.id)).filter(Boolean):list.filter(c=>!searchCity||c.city===searchCity).sort((a,b)=>a.price-b.price);
    $('street6').insertAdjacentHTML('afterbegin',`<b>${esc(searchCity||'NCR')}</b> · <span>Matches</span> ${found.length} ${found.length?' · <span>Lowest ask</span> '+lakh(found[0].price):''} `);
    $('hits6').innerHTML=found.map(c=>card(c,data)).join('')||'<p>No matches</p>';
   }
-  zone.querySelector('.filterNcr').oninput=draw;
-  $('map6').onclick=e=>{const b=e.target.closest('[data-city]');if(b){$('region6').value=searchCity===b.dataset.city?'':b.dataset.city;draw()}};
+  zone.querySelector('.filterNcr').oninput=()=>{selected18=null;draw()};
+  $('map6').onclick=e=>{const b=e.target.closest('[data-city]');if(b){selected18=null;$('region6').value=searchCity===b.dataset.city?'':b.dataset.city;draw()}};
   draw()
  }
  setInterval(()=>{
@@ -511,7 +565,7 @@ function initDesk(){
   if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
   if(c.status==='Pending'&&c.representation!=='Broker'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
   if(!c.mine&&!c.represented&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,c.representation==='Broker'?(hindi?'ब्रोकर से बात करें':'Contact broker'):'Contact seller'));
-  return `<article class="offer"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
+  return `<article class="offer" data-home18="${c.id}"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
   ${c.represented?'<strong>'+esc(c.agent||'AREI admin')+'</strong>':''}
   ${role15(c)}
   ${c.representation==='Broker'?(c.ratings?`<p class="score17">★ ${c.rating}/5 · ${c.ratings} ${hindi?'रेटिंग':'buyer ratings'}<br><small>${c.feedback.split('|').map(label17).join(' · ')}</small></p>`:'<small>'+(hindi?'अभी रेटिंग नहीं है':'No ratings yet')+'</small>'):''}
@@ -550,7 +604,7 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div><details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
+   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${performance18(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
@@ -626,7 +680,10 @@ function initDesk(){
   busy=true;boardPanel.inert=true;notice5.textContent='Saving…';
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
-   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...(op==='submit'?{'X-AREI-Direct':'1',...listingHeaders}:{})},body});
+   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...listingHeaders,...(op==='submit'?{'X-AREI-Direct':'1'}:{})},body});
+   if(!r.ok&&op==='saveSearch'){
+    $('alerts10').textContent=r.status===409?(hindi?'खोज पहले से सेव है या पाँच की सीमा पूरी है।':'Search already saved or all five slots are full.'):(hindi?'फ़िल्टर जाँचें।':'Check the filters and try again.');return
+   }
    if(r.status===422){
     notice5.textContent=hindi?'कोड, फोटो और लिस्टिंग सीमा जाँचें।':'Check the owner code and listing limit. A photo already in use cannot be posted again.';
     notice5.scrollIntoView({block:'center'});return
@@ -639,6 +696,7 @@ function initDesk(){
     notice5.textContent=op==='review'?(hindi?'रेटिंग दर्ज हुई':'Review saved'):(hindi?'रिपोर्ट भेजी गई':'Report sent to admin');
     notice5.scrollIntoView({block:'center'})
    }
+   if(['markSearch','saveSearch','deleteSearch'].includes(op))$('approvedSearch').scrollIntoView({block:'start'});
    if(op==='ask')content.querySelector('[data-listing="'+id+'"]')?.click();
    if(['ask','reply','propose','acceptVisit','declineVisit','cancelVisit','cancel'].includes(op))$('inbox12')?.scrollIntoView({block:'start'})
   }catch{notice5.textContent='Could not update. Refresh and try again.'}
@@ -654,7 +712,7 @@ function initDesk(){
   if(e.target.closest('[data-inbox]')){$('reset12').click();$('inbox12').scrollIntoView({block:'start'});return}
   const b=e.target.closest('button[data-op]');if(!b)return;
   const {op,item}=b.dataset;
-  if(['authorize','refuse','revoke'].includes(op)&&!b.dataset.confirm){
+  if(['authorize','refuse','revoke','deleteSearch','markSearch'].includes(op)&&!b.dataset.confirm){
    b.dataset.confirm='1';b.textContent=(hindi?'पुष्टि करें · ':'Confirm · ')+b.textContent;return
   }
   if(op==='hide'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm hide';return}
