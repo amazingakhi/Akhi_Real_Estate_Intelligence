@@ -325,7 +325,7 @@ function initDesk(){
   'Report completed sale':'पूरी हुई बिक्री दर्ज करें','Final price (₹)':'अंतिम कीमत (₹)','Confirm amount':'राशि की पुष्टि करें',
   'Confirm report':'रिपोर्ट की पुष्टि करें','Reject amount':'राशि अस्वीकार करें','Withdraw report':'रिपोर्ट वापस लें',
   'Seller reported':'विक्रेता ने दर्ज किया','Sale history':'बिक्री का इतिहास','Post property':'प्रॉपर्टी पोस्ट करें',
-  'Publish listing':'लिस्टिंग प्रकाशित करें','How it works':'कैसे काम करता है','Direct listing · Unverified':'सीधी लिस्टिंग · अप्रमाणित',
+  'Publish listing':'लिस्टिंग प्रकाशित करें','How it works':'कैसे काम करता है','Unverified listing':'सीधी लिस्टिंग · अप्रमाणित',
   'Hide listing':'लिस्टिंग छिपाएँ','Confirm hide':'छिपाने की पुष्टि करें','No messages yet.':'अभी कोई संदेश नहीं है।',
   'Buyer':'खरीदार','Seller account':'विक्रेता खाता','Your message':'आपका संदेश','Sale reported by both parties':'दोनों पक्षों ने बिक्री दर्ज की'
  });
@@ -345,7 +345,7 @@ function initDesk(){
    const log=$('chatLog');
    if(log.dataset.count===String(entries.length))return;
    log.dataset.count=entries.length;
-   log.innerHTML=entries.map(x=>`<article class="${!!x.buyer_side===!!item.outgoing?'mine13':''}"><small><b>${x.buyer_side?'Buyer':'Seller'}</b> · ${ist(x.posted.replace(' ','T')+'Z')}</small><div translate="no">${esc(x.body)}</div></article>`).join('')||'<p>No messages yet.</p>';
+   log.innerHTML=entries.map(x=>`<article class="${!!x.buyer_side===!!item.outgoing?'mine13':''}"><small><b>${x.buyer_side?'Buyer':item.representation==='Broker'?'Broker':'Seller'}</b> · ${ist(x.posted.replace(' ','T')+'Z')}</small><div translate="no">${esc(x.body)}</div></article>`).join('')||'<p>No messages yet.</p>';
    log.scrollTop=log.scrollHeight;
    if(entries.length>=100){$('msgForm').hidden=true;$('chatNote').textContent='Thread limit reached (100 messages).'}
   }catch{if(token===tick13&&chat.open)$('chatNote').textContent='Chat unavailable. Refresh the listing board.'}
@@ -363,6 +363,13 @@ function initDesk(){
   }catch{if(chat.open)$('chatNote').textContent='Could not save. Check the listing and refresh before retrying.'}
   finally{writing=false;chat.inert=false}
  }
+ function role15(c,price=c.price){
+  if(!c.representation)return '<small>'+(hindi?'भूमिका नहीं बताई गई':'Listing role unspecified')+'</small>';
+  if(c.representation==='Owner')return '<p class="role15">'+(hindi?'मालिक · बिना ब्रोकरेज':'Owner · No brokerage')+'</p>';
+  const payer=c.brokerage_from==='Buyer'?(hindi?'खरीदार':'Buyer'):(hindi?'मालिक':'Owner');
+  const fee=c.brokerage_paise??Math.round(price*c.brokerage_bps/100);
+  return '<p class="role15">'+(hindi?'ब्रोकर · अनुमानित ब्रोकरेज ':'Broker · Estimated brokerage ')+c.brokerage_bps/100+'% · '+inr14(fee)+' · '+payer+(hindi?' के हिस्से':' side')+'</p>'
+ }
  function openChat(m){
   activeChat=m;
   const amount=m.reported_price;
@@ -375,7 +382,7 @@ function initDesk(){
    <p role="status" id="chatNote"></p>
    <details><summary>Report completed sale</summary>
    <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
-   <p id="saleFee14" role="status"></p>
+   <div id="estimate15"></div><p id="saleFee14" role="status"></p>
    ${amount?`<p><span>Seller reported</span> · ₹${fmt(amount)}</p><div class="tools">
     ${m.outgoing?'<button id="confirm13" class="solid">Confirm amount</button>':''}
     <button id="reject13" class="outline">${m.outgoing?'Reject amount':'Withdraw report'}</button></div>`:
@@ -384,7 +391,8 @@ function initDesk(){
   $('msgForm').onsubmit=e=>{e.preventDefault();const text=$('message13').value.trim();if(text)post13('chat',{text})};
   function showFee(){
    const price=amount||$('amount13')?.valueAsNumber;
-   $('saleFee14').textContent=bps==null?'':(hindi?'विक्रेता का टेस्ट कमीशन · ':'Seller commission · Test only · ')+bps/100+'%'+(Number.isSafeInteger(price)&&price>0?' · '+inr14(Math.round(price*bps/100)):'')
+   $('estimate15').innerHTML=m.representation==='Broker'&&Number.isSafeInteger(price)&&price>0?role15(m,price):'';
+   $('saleFee14').textContent=bps==null?'':(hindi?'AREI विक्रेता शुल्क (टेस्ट) · ':'AREI seller fee · Test only · ')+bps/100+'%'+(Number.isSafeInteger(price)&&price>0?' · '+inr14(Math.round(price*bps/100)):'')
   }
   showFee();
   if($('sell13')){
@@ -448,12 +456,12 @@ function initDesk(){
   if(data.admin&&!c.mine&&c.direct&&c.status==='Approved')tools.push(action('hide',c.id,'Hide listing'));
   if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
   if(c.status==='Pending'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
-  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,'Contact seller'));
+  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,c.representation==='Broker'?(hindi?'ब्रोकर से बात करें':'Contact broker'):'Contact seller'));
   return `<article class="offer"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
-  <small>Listing photo</small>
-  <details class="profile10"><summary>${c.approvedBroker?'Admin-approved broker':'Seller listing'}</summary>
+  ${role15(c)}
+  <details class="profile10"><summary>${c.representation==='Broker'?'Broker listing':'Listing details'}</summary>
   <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Verify ownership and credentials independently.</small></details>
-  <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Direct listing · Unverified':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
+  <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Unverified listing':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
   <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
   <div class="tools">${tools.join('')}</div>
   ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}</div></article>`
@@ -484,14 +492,21 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p></details>
+   content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक की अनुमति लेकर प्रॉपर्टी पोस्ट करें।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Owner permission is self-declared.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
-   <p class="rate14">${hindi?'विक्रेता का टेस्ट कमीशन':'Seller commission · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
-   ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?'Seller':'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
-    ${d.selling&&d.fee_paise!=null?`<p>Test commission · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
+   <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
+   ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
+    ${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
     ${data.testEnabled&&!d.test_paid_at&&d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:''}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
    <section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Post property</summary>
-   ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
+   ${homes.length?`<form id="photoForm">
+   ${data.admin||data.role==='Broker'?`<label>${hindi?'भूमिका':'Listing as'}<select id="side15"><option value="Owner">${hindi?'मालिक':'Property owner'}</option><option value="Broker" ${data.role==='Broker'?'selected':''}>${hindi?'ब्रोकर':'Broker for the owner'}</option></select></label>
+   <fieldset id="terms15" disabled hidden><legend>${hindi?'ब्रोकरेज':'Proposed brokerage'}</legend>
+   <label>${hindi?'दर (%)':'Rate (%)'}<input id="rate15" type="number" min="0" max="10" step="0.01" required></label>
+   <label>${hindi?'कौन देगा':'Paid by'}<select id="payer15"><option value="Owner">${hindi?'मालिक':'Owner'}</option><option value="Buyer">${hindi?'खरीदार':'Buyer'}</option></select></label>
+   <label><input id="consent15" type="checkbox" required> ${hindi?'मालिक ने मुझे प्रॉपर्टी पोस्ट करने और ब्रोकरेज बताने की अनुमति दी है।':'The owner has authorised me to advertise this property and disclose the brokerage.'}</label>
+   <small>${hindi?'यह AREI शुल्क से अलग है। भुगतान नहीं कटेगा।':'Separate from the AREI fee. No payment is collected.'}</small></fieldset>`:''}
+   <label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
    <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
    <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
@@ -519,6 +534,11 @@ function initDesk(){
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
    if(homes.length){
+    const side=$('side15');
+    if(side){
+     side.onchange=()=>{$('terms15').hidden=$('terms15').disabled=side.value!=='Broker'};
+     side.onchange()
+    }
     $('coverFile').onchange=async e=>{
      const file=e.target.files[0];
      photo=null;$('submitCover').disabled=true;$('photoThumb').replaceChildren();
@@ -528,16 +548,18 @@ function initDesk(){
       photo=result.blob;$('photoThumb').append(result.canvas);$('submitCover').disabled=false;notice5.textContent=''
      }catch{if(token===sequence)notice5.textContent='Choose a valid image under 8 MB.'}
     };
-    $('photoForm').onsubmit=e=>{e.preventDefault();if(photo)changeBoard('submit',e.target.elements.home.value,'',photo)}
+    $('photoForm').onsubmit=e=>{e.preventDefault();const headers={'X-AREI-Side':side?.value||'Owner'};
+     if(side?.value==='Broker')Object.assign(headers,{'X-AREI-Mandate':$('consent15').checked?'1':'0','X-AREI-Brokerage':String(Math.round($('rate15').valueAsNumber*100)),'X-AREI-Payer':$('payer15').value});
+     if(photo)changeBoard('submit',e.target.elements.home.value,'',photo,headers)}
    }
   }catch{if(token===sequence)notice5.textContent='Could not update. Refresh and try again.'}
  }
- async function changeBoard(op,id,value,body){
+ async function changeBoard(op,id,value,body,listingHeaders={}){
   if(busy)return;
   busy=true;boardPanel.inert=true;notice5.textContent='Saving…';
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
-   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...(op==='submit'?{'X-AREI-Direct':'1'}:{})},body});
+   const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...(op==='submit'?{'X-AREI-Direct':'1',...listingHeaders}:{})},body});
    if(!r.ok)throw Error();
    if(op==='ask'){view='sent';query12=''}
    if(op==='acceptVisit'){view='upcoming';query12=''}
