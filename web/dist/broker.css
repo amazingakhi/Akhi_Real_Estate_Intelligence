@@ -145,3 +145,21 @@
 .pick18 small,.stats18 small{color:#286959}
 .pick18 span:last-child{text-align:right}
 @media(max-width:520px){.desk18 .pick18{grid-template-columns:44px 1fr;gap:7px}.pick18 img{width:44px;height:44px}.pick18 span:last-child{grid-column:2;text-align:left}.pick18 span:last-child small{display:inline;margin-left:8px}}
+#desk #map6{height:390px;border:1px solid var(--edge);background-color:#e6f2ee;background-image:linear-gradient(#0f58400c 1px,transparent 1px),linear-gradient(90deg,#0f58400c 1px,transparent 1px);background-size:32px 32px}
+#map6:before{content:"↑ N";position:absolute;top:6px;right:10px;font-size:12px;font-weight:bold;color:#305d52}
+#desk #map6 button.city19{position:absolute;transform:translate(-50%,-50%);margin:0;display:grid;place-content:center;min-width:70px;max-width:38%;height:46px;padding:3px 8px;line-height:1.15;border-radius:12px;background:white;color:#154e42;box-shadow:0 2px 8px #184c4721;border:1px solid #b6d7cc}
+#map6 .city19 span{font-size:12px;margin-top:2px}
+#desk #map6 .city19[aria-pressed=true],#desk #map6 .city19:hover{background:#0f604e;color:white;border-color:#0f604e}
+#compare19{scroll-margin-top:60px;min-width:0}
+#compare19 .tools{flex-wrap:wrap}
+#compare19 .tools button{max-width:100%;white-space:normal}
+#compare19 summary{cursor:pointer;font-weight:650;margin:14px 0}
+.scroll19{max-width:100%;overflow:auto;overscroll-behavior-x:contain;border-radius:12px;border:1px solid var(--edge);margin-bottom:12px}
+.scroll19 table{border-spacing:0;width:100%;border-collapse:separate}
+.scroll19 td,.scroll19 th{min-width:160px;padding:12px;text-align:left;white-space:normal;vertical-align:top;border-bottom:1px solid var(--edge);color:var(--ink);background:var(--surface)}
+.scroll19 th:first-child{position:sticky;left:0;min-width:112px;background:#174b42;color:#fff}
+.scroll19 img{width:100%;max-width:225px;height:95px;object-fit:cover;display:block;border-radius:8px;margin-bottom:8px}
+#hits6 [aria-pressed=true][data-compare19]{background:#125848;color:white}
+#hits6 button[data-compare19]:disabled{opacity:.55;cursor:not-allowed}
+#error19{color:#b85524}
+@media(max-width:650px){#desk #map6 button.city19{font-size:11px;min-width:58px;padding:2px;max-width:39%}#compare19{padding:10px}.scroll19 td,.scroll19 th{font-size:13px;min-width:126px;padding:8px}.scroll19 th:first-child{min-width:82px}}
