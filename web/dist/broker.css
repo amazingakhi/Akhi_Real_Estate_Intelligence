@@ -191,3 +191,10 @@
 #security21 input[type=checkbox]{width:18px;height:18px;margin:0;flex-shrink:0}
 #security21 button{margin:4px 0}
 #security21 small{display:block;line-height:1.55}
+#proof22 summary{font-weight:650;cursor:pointer;padding:14px 0}
+#proofForm22{max-width:620px}
+#proofForm22 label{display:block;margin:14px 0}
+#proofForm22 select,#proofForm22 input[type=file]{display:block;width:100%;min-width:0;margin-top:6px}
+#proofForm22 input[type=checkbox]{width:auto}
+.preview22 canvas,.reviewGroup .view22 img{width:auto;height:auto;max-width:100%;max-height:none}
+.view22,.preview22{max-height:65vh;overflow:auto}
