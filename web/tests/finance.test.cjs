@@ -53,3 +53,23 @@ for(let p=0;p<24;p++){
  assert.equal(urls.size,12)
 }
 console.log('Comparison and distinct archive photo checks passed');
+
+const phase20=vm.runInNewContext(fs.readFileSync(path.join(base,'finance.js'),'utf8')+'\n'+fs.readFileSync(path.join(base,'advisor.js'),'utf8')+'\n;({loan20,planner20,match20,interpret})',{document:{addEventListener(){}},fmt:String,lakh:String});
+const example=phase20.planner20('६० लाख लोन ८% २० साल');
+assert.equal(example.down,0);assert.equal(example.a,60);assert.equal(example.rate,8);assert.equal(example.term,20);
+const mixed=phase20.planner20('EMI 1.2 Cr 25% down 8.25% 15 years');
+assert.equal(mixed.a,120);assert.equal(mixed.down,25);assert.equal(mixed.rate,8.25);
+const flat=phase20.loan20(6000000,20,0,20,25000,3000,30000);
+assert.equal(flat.emi,20000);assert.equal(flat.cash,2000);assert.equal(flat.ceiling,9000000);
+assert.equal(phase20.loan20(6000000,100,8,20,0,0,50000).ceiling,null);
+assert.throws(()=>phase20.loan20(100,110,8,20,0,0,50000));
+const ad={city:'Noida',kind:'Apartment',price:8000000,place:'Sector 75',beds:'2',area:'1100',status:'Approved',fresh:true,representation:'Owner'};
+const offers=[ad,{...ad,price:9500000},{...ad,place:'Sector 750'},{...ad,status:'Pending'},{...ad,fresh:false},{...ad,mine:true},{...ad,represented:true}];
+for(const q of ['नोएडा सेक्टर ७५ में २ बीएचके ९० लाख तक','Noida sector 75 2 bhk under ₹90 lakh','Noida sector 75 mein 2 bhk 90 lakh tak']){
+ const r=phase20.match20(q,offers);
+ assert.equal(r.hits.length,1);assert.equal(r.scope.length,2);assert.equal(r.hits[0].price,8000000)
+}
+assert.equal(phase20.match20('Greater Noida flats',offers).hits.length,0);
+assert.equal(phase20.match20('Noida 2 bhk rent',offers),null);
+assert.equal(phase20.match20('Noida broker 2 BHK',offers).hits.length,0);
+console.log('Advisor language, listings, scope, EMI and cash-flow tests passed');
