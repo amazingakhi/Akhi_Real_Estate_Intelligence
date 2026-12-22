@@ -453,12 +453,19 @@ function initDesk(){
  function card(c,data){
   const messages=data.messages.filter(m=>m.listing===c.id);
   const tools=[];
-  if(data.admin&&!c.mine&&c.direct&&c.status==='Approved')tools.push(action('hide',c.id,'Hide listing'));
+  if(c.represented&&c.fresh){
+   if(c.status==='Pending')tools.push(action('authorize',c.id,hindi?'मंज़ूर करें':'Approve & publish'),action('refuse',c.id,hindi?'अस्वीकार करें':'Reject'));
+   if(c.status==='Approved')tools.push(action('revoke',c.id,hindi?'अनुमति वापस लें':'Revoke permission'))
+  }
+  if(data.admin&&!c.mine&&!c.represented&&c.direct&&c.status==='Approved')tools.push(action('hide',c.id,'Hide listing'));
   if(c.mine)tools.push(action('withdraw',c.id,'Withdraw'));
-  if(c.status==='Pending'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
-  if(!c.mine&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,c.representation==='Broker'?(hindi?'ब्रोकर से बात करें':'Contact broker'):'Contact seller'));
+  if(c.status==='Pending'&&c.representation!=='Broker'&&data.admin&&c.fresh)tools.push(action('approve',c.id,'Approve'),action('decline',c.id,'Decline'));
+  if(!c.mine&&!c.represented&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,c.representation==='Broker'?(hindi?'ब्रोकर से बात करें':'Contact broker'):'Contact seller'));
   return `<article class="offer"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
+  ${c.represented?'<strong>'+esc(c.agent||'AREI admin')+'</strong>':''}
   ${role15(c)}
+  ${c.representation==='Broker'&&c.fresh&&c.status==='Pending'?'<p>'+(hindi?'मालिक की मंज़ूरी बाकी है':'Awaiting owner approval')+'</p>':''}
+  ${c.consent_at&&c.status==='Approved'?'<small>'+(hindi?'मालिक खाते की अनुमति मिली · स्वामित्व की जाँच बाकी है':'Owner account approved · Ownership unverified')+'</small>':''}
   <details class="profile10"><summary>${c.representation==='Broker'?'Broker listing':'Listing details'}</summary>
   <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Verify ownership and credentials independently.</small></details>
   <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Unverified listing':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
@@ -492,16 +499,24 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक की अनुमति लेकर प्रॉपर्टी पोस्ट करें।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Owner permission is self-declared.'}</p></details>
+   content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
     ${role15(d)}${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
     ${data.testEnabled&&!d.test_paid_at&&d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:''}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
-   <section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Post property</summary>
+   <section id="inbox12"></section><div id="membership"></div>${data.role==='Seller'||data.admin?`<section class="guide13">
+   <h3>${hindi?'ब्रोकर को अनुमति दें':'Owner approvals'}</h3>
+   <p>${hindi?'कोड सिर्फ अपने ब्रोकर को दें। यह 24 घंटे मान्य है। अनुरोध देखने के लिए रिफ्रेश करें। कीमत, फोटो और ब्रोकरेज जाँचकर ही मंज़ूरी दें।':'Share your 24-hour code only with your broker. Refresh for requests. Check the agency, price, photo and brokerage before approving publication to members.'}</p>
+   ${data.ownerCode?'<input style="width:100%" aria-label="Owner code" readonly id="myCode16" value="'+esc(data.ownerCode)+'">':''}
+   ${action('ownerCode','',data.ownerCode?(hindi?'कोड बदलें':'Replace code'):(hindi?'कोड बनाएँ':'Create owner code'))}
+   </section>`:''}
+   ${data.cards.some(c=>c.represented)?group(hindi?'ब्रोकर के अनुरोध':'Broker requests',data.cards.filter(c=>c.represented)):''}
+   <details id="sendOffer"><summary>Post property</summary>
    ${homes.length?`<form id="photoForm">
-   ${data.admin||data.role==='Broker'?`<label>${hindi?'भूमिका':'Listing as'}<select id="side15"><option value="Owner">${hindi?'मालिक':'Property owner'}</option><option value="Broker" ${data.role==='Broker'?'selected':''}>${hindi?'ब्रोकर':'Broker for the owner'}</option></select></label>
+   ${data.admin||data.role==='Broker'?`<label>${hindi?'भूमिका':'Listing as'}<select id="side15">${data.admin?'<option value="Owner">Property owner</option>':''}<option value="Broker" ${data.role==='Broker'?'selected':''}>${hindi?'ब्रोकर':'Broker for the owner'}</option></select></label>
    <fieldset id="terms15" disabled hidden><legend>${hindi?'ब्रोकरेज':'Proposed brokerage'}</legend>
+   <label>${hindi?'मालिक का कोड':'Owner code'}<input id="code16" required autocomplete="off" pattern="[0-9a-fA-F\\-]{36}" maxlength="36"></label>
    <label>${hindi?'दर (%)':'Rate (%)'}<input id="rate15" type="number" min="0" max="10" step="0.01" required></label>
    <label>${hindi?'कौन देगा':'Paid by'}<select id="payer15"><option value="Owner">${hindi?'मालिक':'Owner'}</option><option value="Buyer">${hindi?'खरीदार':'Buyer'}</option></select></label>
    <label><input id="consent15" type="checkbox" required> ${hindi?'मालिक ने मुझे प्रॉपर्टी पोस्ट करने और ब्रोकरेज बताने की अनुमति दी है।':'The owner has authorised me to advertise this property and disclose the brokerage.'}</label>
@@ -510,13 +525,14 @@ function initDesk(){
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
    <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
    <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
-   <label><input type="checkbox" required> <span>I own this property or have authority to sell it. Publish to invited members immediately.</span></label>
+   <label><input type="checkbox" required> <span>${hindi?'मैं मालिक हूँ या अधिकृत ब्रोकर हूँ।':'I am the owner or their authorised broker.'}</span></label>
    <small>Up to 5 direct listings. Withdraw old submissions to free a slot. Listings expire 30 days after the property date.</small>
-   <button id="submitCover" disabled class="solid">Publish listing</button></form>`:'<p>Add an active property first.</p>'}</details>
-   ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.fresh)):''}
+   <button id="submitCover" disabled class="solid">${hindi?'लिस्टिंग भेजें':'Submit listing'}</button></form>`:'<p>Add an active property first.</p>'}</details>
+   ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.representation!=='Broker'&&c.fresh)):''}
    <div id="approvedSearch"></div>
-   ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin)))))}
+   ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin&&c.representation!=='Broker')))))}
    <p>Withdrawn listings lose their photo and board enquiries.</p>`;
+   if($('myCode16'))$('myCode16').onclick=e=>e.target.select();
    if($('seller13'))$('seller13').onclick=()=>{$('accountBtn').dataset.sell='1';$('accountBtn').click()};
    for(const btn of content.querySelectorAll('[data-testlink]'))btn.onclick=async()=>{
     btn.disabled=true;const note=btn.nextElementSibling;
@@ -549,7 +565,7 @@ function initDesk(){
      }catch{if(token===sequence)notice5.textContent='Choose a valid image under 8 MB.'}
     };
     $('photoForm').onsubmit=e=>{e.preventDefault();const headers={'X-AREI-Side':side?.value||'Owner'};
-     if(side?.value==='Broker')Object.assign(headers,{'X-AREI-Mandate':$('consent15').checked?'1':'0','X-AREI-Brokerage':String(Math.round($('rate15').valueAsNumber*100)),'X-AREI-Payer':$('payer15').value});
+     if(side?.value==='Broker')Object.assign(headers,{'X-AREI-Owner-Code':$('code16').value.trim().toLowerCase(),'X-AREI-Mandate':$('consent15').checked?'1':'0','X-AREI-Brokerage':String(Math.round($('rate15').valueAsNumber*100)),'X-AREI-Payer':$('payer15').value});
      if(photo)changeBoard('submit',e.target.elements.home.value,'',photo,headers)}
    }
   }catch{if(token===sequence)notice5.textContent='Could not update. Refresh and try again.'}
@@ -560,6 +576,10 @@ function initDesk(){
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
    const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...(op==='submit'?{'X-AREI-Direct':'1',...listingHeaders}:{})},body});
+   if(r.status===422){
+    notice5.textContent=hindi?'कोड, फोटो और लिस्टिंग सीमा जाँचें।':'Check the owner code and listing limit. A photo already in use cannot be posted again.';
+    notice5.scrollIntoView({block:'center'});return
+   }
    if(!r.ok)throw Error();
    if(op==='ask'){view='sent';query12=''}
    if(op==='acceptVisit'){view='upcoming';query12=''}
@@ -573,6 +593,9 @@ function initDesk(){
   if(e.target.closest('[data-inbox]')){$('reset12').click();$('inbox12').scrollIntoView({block:'start'});return}
   const b=e.target.closest('button[data-op]');if(!b)return;
   const {op,item}=b.dataset;
+  if(['authorize','refuse','revoke'].includes(op)&&!b.dataset.confirm){
+   b.dataset.confirm='1';b.textContent=(hindi?'पुष्टि करें · ':'Confirm · ')+b.textContent;return
+  }
   if(op==='hide'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm hide';return}
   if(['withdraw','cancel'].includes(op)&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm delete';return}
   if(op==='cancelVisit'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm cancellation';return}
