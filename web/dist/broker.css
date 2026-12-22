@@ -124,3 +124,11 @@
 #terms15[hidden]{display:none!important}
 #terms15 label{display:block;margin:8px 0}
 #terms15 input[type=checkbox]{width:auto}
+.alerts17{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#eff8f7;color:#164e46;border:1px solid #badbd4;padding:16px;border-radius:16px;margin:14px 0}
+.alerts17 button.outline{color:#15584d;background:white;border-color:#badbd4}
+.trust17{margin:14px 0;padding:12px 0;border-top:1px solid var(--edge)}
+.trust17 summary{cursor:pointer;font-weight:600}
+.trust17 label{display:grid;gap:6px;margin:10px 0}
+.trust17 select{min-width:0;width:100%}
+.score17{display:block;background:#fff4d7;color:#714708;border-radius:10px;padding:9px 12px;margin:10px 0;line-height:1.5}
+.score17 small{color:inherit}
