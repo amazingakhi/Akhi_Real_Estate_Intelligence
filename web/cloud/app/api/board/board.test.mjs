@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -91,6 +91,40 @@ async function direct(u,op,id,data,extra={}){
 }
 assert.equal((await direct('owner','submit',home.id,null,{'x-arei-side':'Owner'})).status,200);
 const listed=(await read('buyer')).cards[0];
+env.AREI_PROOF_KEY=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64');
+const jpeg22=new Uint8Array([255,216,255,...new Uint8Array(180),255,217]);
+function upload22(user,id,body=jpeg22,redacted='1'){
+ return board(new Request('https://arei.test/api/board?op=uploadProof&id='+id,{method:'POST',body,headers:{
+  'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@example.test','x-arei-board':'1',
+  'content-type':'image/jpeg','x-arei-document':'Deed','x-arei-redacted':redacted
+ }}),env)
+}
+assert.equal((await upload22('buyer',listed.id)).status,403);
+assert.equal((await upload22('owner',listed.id,jpeg22,'0')).status,400);
+assert.equal((await upload22('owner',listed.id,new Uint8Array(170))).status,415);
+assert.equal((await upload22('owner',listed.id)).status,200);
+assert.equal((await upload22('owner',listed.id)).status,409);
+const doc22=(await read('admin')).proofQueue[0];
+assert(!('payload' in doc22||'owner' in doc22));
+assert(!(await read('buyer')).proofQueue);
+assert(!JSON.stringify(await read('buyer')).includes(doc22.ticket));
+assert.notDeepEqual(db.prepare('SELECT payload FROM listing_proofs').get().payload,jpeg22);
+for(const who of ['buyer','other','broker','owner']){
+ assert.equal((await call(who,'readProof',doc22.ticket)).status,403);
+ assert.equal((await call(who,'acceptProof',doc22.ticket)).status,403)
+}
+assert.deepEqual(new Uint8Array(await (await call('admin','readProof',doc22.ticket)).arrayBuffer()),jpeg22);
+assert.equal((await call('admin','replaceProof',doc22.ticket)).status,200);
+assert.equal(db.prepare('SELECT payload FROM listing_proofs').get().payload,null);
+assert.equal((await upload22('owner',listed.id)).status,200);
+assert.equal((await call('admin','acceptProof',doc22.ticket)).status,409);
+const reloaded=(await read('owner')).myProofs[0];
+assert.equal((await call('admin','acceptProof',reloaded.ticket)).status,200);
+assert.equal((await call('admin','readProof',reloaded.ticket)).status,404);
+assert.equal((await read('buyer')).cards[0].proofReviewed,1);
+assert.equal((await call('other','removeProof',reloaded.ticket)).status,409);
+assert.equal((await call('owner','removeProof',reloaded.ticket)).status,200);
+assert.equal((await read('buyer')).cards[0].proofReviewed,0);
 assert.equal(listed.direct,1);
 assert.equal(listed.status,'Approved');
 assert.equal((await call('buyer','ask',listed.id,'Ask about price')).status,200);
@@ -231,6 +265,15 @@ for(const extra of [{},{min:'111'},{side:'Owner'},{area:'1251'},{kind:'Villa'}])
 console.log('Price band, property type, area and advertiser search checks passed');
 const property=(await read('buyer')).cards[0];
 assert.equal(property.representation,'Broker');
+assert.equal((await upload22('broker',property.id)).status,403);
+assert.equal((await upload22('owner',property.id)).status,200);
+const linked22=(await read('owner')).myProofs[0];
+assert.equal((await call('broker','readProof',linked22.ticket)).status,403);
+db.prepare("UPDATE listing_proofs SET submitted=datetime('now','-8 days')").run();
+assert.equal((await call('admin','readProof',linked22.ticket)).status,404);
+assert.equal((await read('owner')).myProofs[0].status,'Replace');
+assert.equal(db.prepare('SELECT payload FROM listing_proofs').get().payload,null);
+console.log('Private proof isolation, resubmission, review status, encryption and expiry passed');
 assert.equal((await call('buyer','review',property.id,'5:Helpful visits')).status,409);
 assert.equal((await call('broker','flag',property.id,'Wrong price')).status,409);
 assert.equal((await call('buyer','flag',property.id,'Wrong price')).status,200);
