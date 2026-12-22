@@ -648,6 +648,7 @@ function initDesk(){
   return `<article class="offer" data-home18="${c.id}"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
   ${c.represented?'<strong>'+esc(c.agent||'AREI admin')+'</strong>':''}
   ${role15(c)}
+  ${c.fresh&&c.status==='Approved'&&c.proofReviewed?'<p class="role15">'+t19('Document reviewed · Legal title unverified','दस्तावेज़ देखा गया · कानूनी स्वामित्व अपुष्ट')+'</p>':''}
   ${c.representation==='Broker'?(c.ratings?`<p class="score17">★ ${c.rating}/5 · ${c.ratings} ${hindi?'रेटिंग':'buyer ratings'}<br><small>${c.feedback.split('|').map(label17).join(' · ')}</small></p>`:'<small>'+(hindi?'अभी रेटिंग नहीं है':'No ratings yet')+'</small>'):''}
   ${c.representation==='Broker'&&c.fresh&&c.status==='Pending'?'<p>'+(hindi?'मालिक की मंज़ूरी बाकी है':'Awaiting owner approval')+'</p>':''}
   ${c.consent_at&&c.status==='Approved'?'<small>'+(hindi?'मालिक खाते की अनुमति मिली · स्वामित्व की जाँच बाकी है':'Owner account approved · Ownership unverified')+'</small>':''}
@@ -658,6 +659,48 @@ function initDesk(){
   <div class="tools">${tools.join('')}</div>
   ${c.fresh&&c.status==='Approved'&&!c.represented?'<button class="outline" data-compare19="'+c.id+'">Compare</button>':''}
   ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}${report17(c)}</div></article>`
+ }
+ function proofs22(data){
+  const eligible=data.cards.filter(c=>!data.admin&&data.proofReady&&c.fresh&&c.status==='Approved'&&
+   (c.represented||(c.mine&&c.representation==='Owner'))&&
+   !data.myProofs.some(p=>p.listing===c.id&&p.status!=='Replace'));
+  if(!eligible.length&&!data.myProofs.length&&!data.canList)return '';
+  const state={Pending:t19('Awaiting review','समीक्षा बाकी'),Replace:t19('New image needed or review expired','नई तस्वीर चाहिए या समय समाप्त'),Reviewed:t19('Document reviewed','दस्तावेज़ देखा गया')};
+  return `<section id="proof22" class="desk18"><h3>${t19('Ownership documents','मालिकाना दस्तावेज़')}</h3>
+   <small>${t19('Only the owner can submit a redacted image for an active listing. A manual review is not proof of legal title.','सक्रिय लिस्टिंग पर केवल मालिक निजी विवरण छिपाकर फोटो भेज सकता है। समीक्षा कानूनी स्वामित्व का प्रमाण नहीं है।')}</small>
+   ${data.admin?'<p>'+t19('Review submissions in Admin. You cannot review your own listing.','एडमिन में अनुरोध देखें। अपनी लिस्टिंग की समीक्षा नहीं कर सकते।')+'</p>':''}
+   ${data.myProofs.map(p=>{
+    const c=data.cards.find(x=>x.id===p.listing);
+    return `<article><b>${c?title(c):'#'+esc(p.listing.slice(0,8))}</b> · ${state[p.status]}<p>${ist((p.reviewed||p.submitted).replace(' ','T')+'Z')}</p>
+     ${action('removeProof',p.ticket,t19('Remove record and badge','रिकॉर्ड और बैज हटाएँ'))}</article>`
+   }).join('')}
+   ${eligible.length?`<details><summary>${t19('Submit private proof','निजी दस्तावेज़ भेजें')}</summary>
+    <form id="proofForm22"><label>${t19('Property','प्रॉपर्टी')}<select name="listing" required><option value="">—</option>${eligible.map(c=>'<option value="'+c.id+'">'+title(c)+' · '+lakh(c.price)+' · #'+c.id.slice(0,8)+'</option>').join('')}</select></label>
+    <label>${t19('Document','दस्तावेज़')}<select name="kind" required><option value="">—</option><option value="Deed">${t19('Sale deed excerpt','बिक्री विलेख का अंश')}</option><option value="Allotment">${t19('Allotment letter excerpt','आवंटन पत्र का अंश')}</option><option value="Other">${t19('Other property record','अन्य प्रॉपर्टी रिकॉर्ड')}</option></select></label>
+    <p>${t19('Before uploading, cover ID numbers, signatures, bank details, QR codes, phone numbers and exact addresses. Never submit Aadhaar or PAN. Keep the locality, property type and area visible.','पहले पहचान संख्या, हस्ताक्षर, बैंक विवरण, QR कोड, फोन और पूरा पता छिपाएँ। आधार या PAN न भेजें। इलाका, प्रकार और क्षेत्रफल दिखने दें।')}</p>
+    <label>${t19('One image · JPG, PNG or WebP · up to 8 MB','एक फोटो · JPG, PNG या WebP · 8 MB तक')}<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+    <div class="preview22"></div><p role="status"></p>
+    <small>${t19('Only an independent admin can open this image. Review ends after 7 days. The app clears the image at decision or on the next board refresh after expiry.','केवल अलग एडमिन यह फोटो देख सकता है। समीक्षा का समय सात दिन है। निर्णय के समय या समय समाप्ति के बाद बोर्ड रिफ्रेश पर फोटो हटेगी।')}</small>
+    <label><input name="consent" type="checkbox" required> ${t19('I have hidden private details and consent to admin review.','मैंने निजी विवरण छिपा दिए हैं और समीक्षा की अनुमति देता हूँ।')}</label>
+    <button class="solid" disabled>${t19('Submit for review','समीक्षा के लिए भेजें')}</button></form></details>`:''}</section>`
+ }
+ function connect22(){
+  const f=$('proofForm22');if(!f)return;
+  const file=f.elements.image,button=f.querySelector('button'),preview=f.querySelector('.preview22'),note=f.querySelector('p[role=status]');
+  let blob=null;
+  file.onchange=async()=>{
+   const source=file.files[0];button.disabled=true;blob=null;preview.replaceChildren();f.elements.consent.checked=false;note.textContent='';
+   try{
+    const result=await compress(source);
+    if(source!==file.files[0]||!f.isConnected)return;
+    blob=result.blob;preview.append(result.canvas);button.disabled=false;
+    note.textContent=t19('Check the preview before submitting.','भेजने से पहले फोटो जाँचें।')
+   }catch{note.textContent=t19('Choose a valid image under 8 MB.','8 MB से छोटी सही फोटो चुनें।')}
+  };
+  f.onsubmit=e=>{
+   e.preventDefault();
+   if(blob&&f.elements.consent.checked)changeBoard('uploadProof',f.elements.listing.value,'',blob,{'Content-Type':'image/jpeg','X-AREI-Document':f.elements.kind.value,'X-AREI-Redacted':'1'})
+  }
  }
  async function compress(file){
   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('photo');
@@ -697,7 +740,7 @@ function initDesk(){
    ${data.ownerCode?'<input style="width:100%" aria-label="Owner code" readonly id="myCode16" value="'+esc(data.ownerCode)+'">':''}
    ${action('ownerCode','',data.ownerCode?(hindi?'कोड बदलें':'Replace code'):(hindi?'कोड बनाएँ':'Create owner code'))}
    </section>`:''}
-   <div id="requests17"></div>${data.cards.some(c=>c.represented)?group(hindi?'ब्रोकर के अनुरोध':'Broker requests',data.cards.filter(c=>c.represented)):''}
+   ${proofs22(data)}<div id="requests17"></div>${data.cards.some(c=>c.represented)?group(hindi?'ब्रोकर के अनुरोध':'Broker requests',data.cards.filter(c=>c.represented)):''}
    <details id="sendOffer"><summary>Post property</summary>
    ${homes.length?`<form id="photoForm">
    ${data.admin||data.role==='Broker'?`<label>${hindi?'भूमिका':'Listing as'}<select id="side15">${data.admin?'<option value="Owner">Property owner</option>':''}<option value="Broker" ${data.role==='Broker'?'selected':''}>${hindi?'ब्रोकर':'Broker for the owner'}</option></select></label>
@@ -732,7 +775,7 @@ function initDesk(){
     }catch{note.textContent='Test payment unavailable. No real charge.'}
     finally{btn.disabled=false}
    };
-   roles(data);inbox(data);searchBoard(data);
+   roles(data);inbox(data);searchBoard(data);connect22();
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
    if(homes.length){
@@ -777,6 +820,7 @@ function initDesk(){
     notice5.textContent=op==='review'?(hindi?'रेटिंग दर्ज हुई':'Review saved'):(hindi?'रिपोर्ट भेजी गई':'Report sent to admin');
     notice5.scrollIntoView({block:'center'})
    }
+   if(['removeProof','uploadProof'].includes(op))$('proof22')?.scrollIntoView({block:'center'});
    if(['markSearch','saveSearch','deleteSearch'].includes(op))$('approvedSearch').scrollIntoView({block:'start'});
    if(op==='ask')content.querySelector('[data-listing="'+id+'"]')?.click();
    if(['ask','reply','propose','acceptVisit','declineVisit','cancelVisit','cancel'].includes(op))$('inbox12')?.scrollIntoView({block:'start'})
@@ -793,7 +837,7 @@ function initDesk(){
   if(e.target.closest('[data-inbox]')){$('reset12').click();$('inbox12').scrollIntoView({block:'start'});return}
   const b=e.target.closest('button[data-op]');if(!b)return;
   const {op,item}=b.dataset;
-  if(['authorize','refuse','revoke','deleteSearch','markSearch'].includes(op)&&!b.dataset.confirm){
+  if(['authorize','refuse','revoke','deleteSearch','markSearch','removeProof'].includes(op)&&!b.dataset.confirm){
    b.dataset.confirm='1';b.textContent=(hindi?'पुष्टि करें · ':'Confirm · ')+b.textContent;return
   }
   if(op==='hide'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm hide';return}
