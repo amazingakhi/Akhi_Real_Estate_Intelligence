@@ -7,7 +7,7 @@ for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_membe
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
-const home={id:crypto.randomUUID(),city:'Noida',date:new Date().toISOString().slice(0,10),status:'Active',source:'Private field',place:'Test',price:12500000};
+const home={id:crypto.randomUUID(),city:'Noida',beds:'3',kind:'Apartment',area:'1250',date:new Date().toISOString().slice(0,10),status:'Active',source:'Private field',place:'Test',price:12500000};
 const payload=()=>JSON.stringify({homes:[home],requests:[]});
 db.prepare("INSERT INTO broker_desks(owner_id,revision,payload) VALUES('broker',1,?)").run(payload());
 function call(user,op='',id='',value=''){
@@ -218,6 +218,17 @@ assert.equal(found.matches[0].isNew,true);
 assert(!('baseline' in found));
 assert.equal((await call('buyer','markSearch',saved.id)).status,200);
 assert.equal((await read('buyer')).searches[0].matches[0].drop,0);
+const advanced={...prefs,kind:'Apartment',side:'Broker',min:'110',area:'1250',beds:'3'};
+for(const extra of [{min:'121'},{area:'-1'},{side:'Admin'},{kind:'Castle'}]){
+ assert.equal((await direct('buyer','saveSearch','',{...advanced,...extra})).status,400)
+}
+for(const extra of [{},{min:'111'},{side:'Owner'},{area:'1251'},{kind:'Villa'}]){
+ assert.equal((await direct('buyer','saveSearch','',{...advanced,...extra})).status,200);
+ const result=(await read('buyer')).searches.find(x=>x.filters.kind);
+ assert.equal(result.matches.length,Object.keys(extra).length?0:1);
+ assert.equal((await call('buyer','deleteSearch',result.id)).status,200)
+}
+console.log('Price band, property type, area and advertiser search checks passed');
 const property=(await read('buyer')).cards[0];
 assert.equal(property.representation,'Broker');
 assert.equal((await call('buyer','review',property.id,'5:Helpful visits')).status,409);
