@@ -120,6 +120,7 @@ function initDesk(){
  const panel=$('deskPanel'),gate=$('deskGate'),notice=$('syncNote');
  function lock(){
   if(chat.open)chat.close();
+  picks19.clear();extra19={};lastAccount="";
   clearBoard();
   panel.hidden=true;gate.hidden=false;box.close();
   state={homes:[],requests:[]};identity='';old=null;
@@ -239,7 +240,8 @@ function initDesk(){
   'This browser checks every 2 minutes while the board is visible and idle.':'इस ब्राउज़र में बोर्ड खुला हो और आप कोई बदलाव न कर रहे हों तो हर दो मिनट पर जाँच होती है।'
  });
  const matches=(c,w)=>(!w.city||c.city===w.city)&&c.place.toLowerCase().includes(w.place.toLowerCase().trim())&&
-   (!w.max||c.price<=Number(w.max)*100000)&&(!w.beds||c.beds==w.beds);
+   (!w.max||c.price<=Math.round(Number(w.max)*100000))&&(!w.beds||c.beds==w.beds)&&
+   (!w.kind||c.kind===w.kind)&&(!w.side||c.representation===w.side)&&(!w.area||+c.area>=+w.area)&&(!w.min||c.price>=Math.round(+w.min*100000));
  let lastAccount='';
  function performance18(data){
   if(!data.performance||!['Broker','Admin'].includes(data.role))return '';
@@ -264,7 +266,7 @@ function initDesk(){
   return `<section class="desk18"><div class="between"><h3>${hindi?'आपके लिए घर':'Homes for you'}</h3><b>${data.searches.length} / 5</b></div>
    <small>${hindi?'फ़िल्टर सेव करें। कीमत में गिरावट, नए घर और फिर कम कीमत को प्राथमिकता मिलती है।':'Save filters to match active homes. Price drops come first, then new matches, then lower asking prices.'}</small>
    ${data.searches.map(s=>{
-    const w=s.filters,summary=[w.city||'NCR',w.place,w.beds&&w.beds+' BHK',w.max&&'≤ '+lakh(Number(w.max)*100000)].filter(Boolean).map(esc).join(' · ');
+    const w=s.filters,summary=[w.city||'NCR',w.place,w.kind,w.side,w.area&&'≥ '+w.area+' sq ft',w.min&&'≥ '+lakh(+w.min*100000),w.beds&&w.beds+' BHK',w.max&&'≤ '+lakh(Number(w.max)*100000)].filter(Boolean).map(esc).join(' · ');
     const fresh=s.matches.filter(x=>x.isNew).length,drops=s.matches.filter(x=>x.drop).length;
     return `<article><div class="between"><strong>${summary}</strong><b>${s.matches.length} ${hindi?'मिलान':'matches'}</b></div>
      <p>${fresh} ${hindi?'नए':'new'} · ${drops} ${hindi?'कीमत घटी':'price drops'} · ${hindi?'तुलना की तारीख':'Compared with'} ${ist(s.checked.replace(' ','T')+'Z')}</p>
@@ -277,8 +279,53 @@ function initDesk(){
      ${action('deleteSearch',s.id,hindi?'खोज हटाएँ':'Remove search')}</div></article>`
    }).join('')}</section>`
  }
+ let extra19={},order19='low',layer19='count';
+ const picks19=new Set();
+ const t19=(en,hi)=>hindi?hi:en;
+ function advanced19(){
+  return `<label>${t19('Minimum ₹ lakh','न्यूनतम ₹ लाख')}<input id="min19" type="number" min="0.00001" max="10000000" step="any"></label>
+  <label>${t19('Minimum sq ft','न्यूनतम वर्ग फुट')}<input id="area19" type="number" min="1" max="10000000" step="1"></label>
+  <label>${t19('Property type','प्रॉपर्टी का प्रकार')}<select id="kind19"><option value="">${t19('All types','सभी प्रकार')}</option>${['Apartment','Villa','Independent Floor','Penthouse','Studio'].map(x=>'<option value="'+x+'">'+x+'</option>').join('')}</select></label>
+  <label>${t19('Listed by','विज्ञापनदाता')}<select id="side19"><option value="">${t19('Everyone','सभी')}</option><option value="Owner">${t19('Owner','मालिक')}</option><option value="Broker">${t19('Broker','ब्रोकर')}</option></select></label>`
+ }
+ const unit19=c=>c.price/Number(c.area);
+ function map19(list){
+  return Object.entries(points).map(([city,[lat,lng]])=>{
+   const prices=list.filter(c=>c.city===city).map(c=>c.price).sort((a,b)=>a-b);
+   const n=prices.length,median=n?(prices[Math.floor((n-1)/2)]+prices[Math.floor(n/2)])/2:0;
+   const value=layer19==='count'?n:median?lakh(median):'—';
+   return `<button type="button" class="city19" data-city="${city}" aria-pressed="${searchCity===city}" style="left:${21+(lng-77.0263)*121}%;top:${16+(28.6791-lat)*265}%"><b>${city}</b><span>${value}</span></button>`
+  }).join('')
+ }
+ function compare19(approved){
+  const chosen=[...picks19].map(id=>approved.find(c=>c.id===id)).filter(Boolean);
+  const node=$('compare19');
+  const rows=[
+   ['Asking price','माँगी कीमत',c=>'₹'+fmt(c.price)],
+   ['Price / sq ft','₹ प्रति वर्ग फुट',c=>'₹'+fmt(Math.round(unit19(c)))],
+   ['Area','क्षेत्रफल',c=>fmt(+c.area)+' sq ft'],
+   ['Home','घर',c=>esc(c.kind)+' · '+esc(c.beds)+' BHK'],
+   ['Listed by','विज्ञापनदाता',c=>esc(c.representation||'—')],
+   ['Brokerage','ब्रोकरेज',c=>c.representation==='Broker'?c.brokerage_bps/100+'% · '+esc(c.brokerage_from):c.representation==='Owner'?'₹0':'—'],
+   ['Buyer brokerage estimate','खरीदार का अनुमानित शुल्क',c=>!c.representation?'—':c.brokerage_from==='Buyer'?inr14(Math.round(c.price*c.brokerage_bps/100)):'₹0'],
+   ['Broker rating','ब्रोकर रेटिंग',c=>c.ratings?'★ '+c.rating+' ('+c.ratings+')':'—'],
+   ['Listing date','लिस्टिंग की तारीख',c=>esc(c.date)]
+  ];
+  node.innerHTML=`<div class="between"><strong>${t19('Compare homes','घरों की तुलना')} · ${chosen.length}/3</strong>
+   ${chosen.length?'<button class="outline" id="clear19">'+t19('Clear comparison','तुलना हटाएँ')+'</button>':''}</div>
+   <div class="tools">${chosen.map(c=>`<button class="outline" data-remove19="${c.id}">${title(c)} ×</button>`).join('')}</div>
+   ${chosen.length<2?'<small>'+t19('Choose two or three listings, even across different searches.','अलग-अलग खोजों से भी दो या तीन घर चुनें।')+'</small>':`<details open><summary>${t19('Side-by-side comparison','साथ में तुलना')}</summary>
+     <div class="scroll19" tabindex="0"><table><thead><tr><th>${t19('Property','प्रॉपर्टी')}</th>${chosen.map(c=>`<th scope="col"><img loading="lazy" src="/api/board?id=${c.id}" alt="">${title(c)}</th>`).join('')}</tr></thead>
+     <tbody>${rows.map(([en,hi,val])=>`<tr><th scope="row">${t19(en,hi)}</th>${chosen.map(c=>'<td>'+val(c)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
+     <small>${t19('Brokerage uses the asking price. Check final charges and ownership independently.','ब्रोकरेज माँगी कीमत पर आधारित है। शुल्क व स्वामित्व अलग से जाँचें।')}</small></details>`}`
+  for(const b of $('hits6').querySelectorAll('[data-compare19]')){
+   const on=picks19.has(b.dataset.compare19);
+   b.setAttribute('aria-pressed',String(on));b.disabled=!on&&chosen.length>=3;
+   b.textContent=on?t19('Remove from comparison','तुलना से हटाएँ'):t19('Compare','तुलना करें')
+  }
+ }
  function searchBoard(data){
-  if(lastAccount!==identity){searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity}
+  if(lastAccount!==identity){searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity;extra19={};picks19.clear();order19='low'}
   const watchKey='arei.budget.1.'+identity;
   let watch=null;
   try{
@@ -287,31 +334,49 @@ function initDesk(){
   }catch{}
   const checked=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   const approved=data.cards.filter(c=>c.fresh&&c.status==='Approved');
+  for(const id of picks19)if(!approved.some(c=>c.id===id))picks19.delete(id);
   const zone=$('approvedSearch');
   zone.innerHTML=`${saved18(data)}<h3>Search active homes</h3><p>Only homes checked in the last 30 days are shown.</p>
   <div class="filterNcr"><label><span>City</span><select id="region6"><option value="">All cities</option>${Object.keys(points).map(city=>'<option value="'+city+'">'+city+'</option>').join('')}</select></label>
   <label><span>Locality</span><input id="place6" type="search" maxlength="65"></label>
-  <label><span>Maximum ₹ lakh</span><input id="price6" type="number" min="0" step="any"></label>
-  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set([1,2,3,4,5,...approved.map(c=>Number(c.beds)),Number(watch?.beds),Number(bedrooms),...data.searches.map(s=>Number(s.filters.beds))].filter(Boolean))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label></div>
+  <label><span>Maximum ₹ lakh</span><input id="price6" type="number" min="0.00001" max="10000000" step="any"></label>
+  <label>BHK<select id="beds6"><option value="">All BHK</option>${[...new Set([1,2,3,4,5,...approved.map(c=>Number(c.beds)),Number(watch?.beds),Number(bedrooms),...data.searches.map(s=>Number(s.filters.beds))].filter(Boolean))].sort((a,b)=>a-b).map(b=>'<option value="'+b+'">'+b+'</option>').join('')}</select></label>${advanced19()}</div>
+  <div class="tools"><label>${t19('Sort results','क्रम चुनें')}<select id="sort19">
+  <option value="low">${t19('Lowest price','सबसे कम कीमत')}</option><option value="high">${t19('Highest price','सबसे अधिक कीमत')}</option>
+  <option value="unit">${t19('Lowest ₹ per sq ft','सबसे कम ₹ प्रति वर्ग फुट')}</option><option value="large">${t19('Largest first','बड़ा क्षेत्रफल पहले')}</option><option value="new">${t19('Newest first','सबसे नए पहले')}</option><option value="match" disabled>${t19('Recommended','सुझाए गए')}</option></select></label>
+  <button class="outline" id="reset19">${t19('Reset filters','फ़िल्टर हटाएँ')}</button></div><p id="error19" role="status"></p>
   <div class="watch10"><div class="tools"><button type="button" id="save18" class="solid">${hindi?'खाते में खोज सेव करें':'Save search to account'}</button>
    <button type="button" id="watch10" class="outline">${hindi?'इस ब्राउज़र में बजट देखें':'Watch budget in this browser'}</button>
    <span><span>Checked</span> · ${checked} IST</span></div>
    <div role="status" id="alerts10"></div><small>This browser checks every 2 minutes while the board is visible and idle.</small></div>
-  <div class="geo" id="map6"></div><p>City markers are approximate. Select a city to filter homes.</p><div id="street6"></div><div class="offers" id="hits6"></div>`;
+  <div class="between"><h3>${t19('Delhi NCR map','दिल्ली एनसीआर नक्शा')}</h3>
+  <select id="layer19" aria-label="Map metric"><option value="count">${t19('Matching homes','मिलते घर')}</option><option value="price">${t19('Median asking price','मध्य माँग मूल्य')}</option></select></div>
+  <div class="geo" id="map6"></div><p>${t19('Approximate city locations only. Select a city to filter results. Prices reflect matching listings on this board.','सिर्फ़ शहर की अनुमानित स्थिति। फ़िल्टर के लिए शहर चुनें। कीमतें यहाँ की मिलती लिस्टिंग पर आधारित हैं।')}</p><div id="street6"></div><section id="compare19" class="desk18"></section><div class="offers" id="hits6"></div>`;
   $('region6').value=searchCity;$('place6').value=searchPlace;$('price6').value=maxPrice;$('beds6').value=bedrooms;
-  const filters=()=>({city:searchCity,place:searchPlace,max:maxPrice,beds:bedrooms});
+  const keys=['kind','side','area','min'];
+  function restore19(w){for(const k of keys)$(k+'19').value=w[k]||''}
+  restore19(extra19);$('sort19').value=order19;$('layer19').value=layer19;
+  const filters=()=>({...extra19,city:searchCity,place:searchPlace,max:maxPrice,beds:bedrooms});
   let selected18=null;
   $('save18').onclick=()=>{
    const w=filters();
-   if(![w.city,w.place.trim(),w.beds,w.max].some(Boolean)||w.max&&Number(w.max)<=0){
+   if(![w.city,w.place.trim(),w.beds,w.max,...Object.values(extra19)].some(Boolean)||w.max&&Number(w.max)<=0){
     $('alerts10').textContent=hindi?'पहले कोई फ़िल्टर चुनें।':'Choose a filter or enter a positive budget first.';return
    }
    changeBoard('saveSearch','','',JSON.stringify(w),{'Content-Type':'application/json'})
   };
   zone.onclick=e=>{
+   const cmp=e.target.closest('[data-compare19],[data-remove19],#clear19');
+   if(cmp){
+    const id=cmp.dataset.compare19||cmp.dataset.remove19;
+    if(!id)picks19.clear();else if(picks19.has(id))picks19.delete(id);else if(picks19.size<3)picks19.add(id);
+    compare19(approved);
+    if(id&&picks19.size>=2&&cmp.dataset.compare19)$('compare19').scrollIntoView({block:'start'});
+    return
+   }
    const btn=e.target.closest('[data-search18]');if(!btn)return;
    selected18=data.searches.find(x=>x.id===btn.dataset.search18);
-   const w=selected18.filters;
+   const w=selected18.filters;restore19(w);$('sort19').value='match';
    $('region6').value=w.city;$('place6').value=w.place;$('price6').value=w.max;$('beds6').value=w.beds;
    draw();
    const target=btn.dataset.pick18?$('hits6').querySelector('[data-home18="'+btn.dataset.pick18+'"]'):$('street6');
@@ -327,7 +392,7 @@ function initDesk(){
     <div class="tools"><button class="outline" id="matches10">Show matches</button><button class="outline" id="stop10">Stop alert</button></div>`;
    $('matches10').onclick=()=>{
     $('region6').value=watch.city;$('place6').value=watch.place;$('price6').value=watch.max;$('beds6').value=watch.beds;
-    selected18=null;draw();watch.seen=ids(watch);persist();$('street6').scrollIntoView({block:'center'})
+    restore19(watch);selected18=null;draw();watch.seen=ids(watch);persist();$('street6').scrollIntoView({block:'center'})
    };
    $('stop10').onclick=()=>{watch=null;persist()}
   }
@@ -343,13 +408,28 @@ function initDesk(){
   showWatch();
   function draw(){
    searchCity=$('region6').value;searchPlace=$('place6').value;maxPrice=$('price6').value;bedrooms=$('beds6').value;
-   const list=approved.filter(c=>matches(c,{...filters(),city:''}));
-   $('map6').innerHTML=Object.entries(points).map(([city,[lat,lng]])=>`<button class="pin ${searchCity===city?'selected':''}" data-city="${city}" aria-pressed="${searchCity===city}" style="left:${17+(lng-77.0263)*130}%;top:${14+(28.6791-lat)*245}%"><span>${city} · ${list.filter(h=>h.city===city).length}</span></button>`).join('');
+   extra19=Object.fromEntries(keys.map(k=>[k,$(k+'19').value]));
+   $('sort19').querySelector('[value=match]').disabled=!selected18;
+   if(!selected18&&$('sort19').value==='match')$('sort19').value=order19;
+   const invalid=[...zone.querySelectorAll('.filterNcr input')].some(el=>!el.validity.valid)||(maxPrice&&(+maxPrice<=0||+maxPrice>1e7||+extra19.min>+maxPrice));
+   $('error19').textContent=invalid?t19('Check the price range and area. Minimum cannot exceed maximum.','कीमत और क्षेत्रफल जाँचें। न्यूनतम कीमत अधिकतम से बड़ी नहीं हो सकती।'):'';
+   $('watch10').disabled=$('save18').disabled=!!invalid;
+   const list=invalid?[]:approved.filter(c=>matches(c,{...filters(),city:''}));
+   $('map6').innerHTML=map19(list);
+   const sorters={low:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,unit:(a,b)=>unit19(a)-unit19(b),large:(a,b)=>b.area-a.area,new:(a,b)=>b.date.localeCompare(a.date)};
    $('street6').innerHTML=searchCity?'<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=12/'+points[searchCity].join('/')+'">Street map</a>':'';
-   const found=selected18?selected18.matches.map(m=>approved.find(c=>c.id===m.id)).filter(Boolean):list.filter(c=>!searchCity||c.city===searchCity).sort((a,b)=>a.price-b.price);
-   $('street6').insertAdjacentHTML('afterbegin',`<b>${esc(searchCity||'NCR')}</b> · <span>Matches</span> ${found.length} ${found.length?' · <span>Lowest ask</span> '+lakh(found[0].price):''} `);
+   const found=selected18?selected18.matches.map(m=>approved.find(c=>c.id===m.id)).filter(Boolean):list.filter(c=>!searchCity||c.city===searchCity);
+   if($('sort19').value!=='match')found.sort(sorters[order19]);
+   $('street6').insertAdjacentHTML('afterbegin',`<b>${esc(searchCity||'NCR')}</b> · <span>Matches</span> ${found.length} ${found.length?' · <span>Lowest ask</span> '+lakh(Math.min(...found.map(c=>c.price))):''} `);
    $('hits6').innerHTML=found.map(c=>card(c,data)).join('')||'<p>No matches</p>';
+   compare19(approved)
   }
+  $('reset19').onclick=()=>{
+   for(const el of zone.querySelectorAll('.filterNcr input,.filterNcr select'))el.value='';
+   selected18=null;order19=$('sort19').value='low';draw()
+  };
+  $('layer19').onchange=()=>{layer19=$('layer19').value;draw()};
+  $('sort19').onchange=()=>{if($('sort19').value!=='match')order19=$('sort19').value;draw()};
   zone.querySelector('.filterNcr').oninput=()=>{selected18=null;draw()};
   $('map6').onclick=e=>{const b=e.target.closest('[data-city]');if(b){selected18=null;$('region6').value=searchCity===b.dataset.city?'':b.dataset.city;draw()}};
   draw()
@@ -576,6 +656,7 @@ function initDesk(){
   <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Unverified listing':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
   <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
   <div class="tools">${tools.join('')}</div>
+  ${c.fresh&&c.status==='Approved'&&!c.represented?'<button class="outline" data-compare19="'+c.id+'">Compare</button>':''}
   ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}${report17(c)}</div></article>`
  }
  async function compress(file){
