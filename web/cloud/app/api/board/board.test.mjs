@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -196,6 +196,28 @@ headers['x-arei-owner-code']=(await read('owner')).ownerCode;
 assert.equal((await direct('broker','submit',home.id,null,headers)).status,200);
 const next=(await read('owner')).cards.find(x=>x.represented);
 assert.equal((await call('owner','authorize',next.id)).status,200);
+const prefs={city:'Noida',place:'Test',beds:'',max:'120'};
+assert.equal((await direct('buyer','saveSearch','',{...prefs,max:'-1'})).status,400);
+assert.equal((await direct('buyer','saveSearch','',prefs)).status,200);
+assert.equal((await direct('buyer','saveSearch','',prefs)).status,409);
+const saved=(await read('buyer')).searches[0];
+assert.equal(saved.matches.length,0);
+assert.equal((await read('other')).searches.length,0);
+assert.equal((await call('other','deleteSearch',saved.id)).status,409);
+assert.equal((await call('other','markSearch',saved.id)).status,404);
+await call('broker','withdraw',next.id);
+const previousAsk=home.price;home.price=11000000;
+db.prepare("UPDATE broker_desks SET payload=? WHERE owner_id='broker'").run(payload());
+assert.equal((await direct('broker','submit',home.id,null,headers)).status,200);
+assert.equal((await read('buyer')).searches[0].matches.length,0);
+const repost=(await read('owner')).cards.find(x=>x.represented);
+assert.equal((await call('owner','authorize',repost.id)).status,200);
+const found=(await read('buyer')).searches[0];
+assert.equal(found.matches[0].drop,previousAsk-home.price);
+assert.equal(found.matches[0].isNew,true);
+assert(!('baseline' in found));
+assert.equal((await call('buyer','markSearch',saved.id)).status,200);
+assert.equal((await read('buyer')).searches[0].matches[0].drop,0);
 const property=(await read('buyer')).cards[0];
 assert.equal(property.representation,'Broker');
 assert.equal((await call('buyer','review',property.id,'5:Helpful visits')).status,409);
@@ -235,3 +257,10 @@ assert.equal(scored.ratings,1);
 assert.equal(scored.feedback,'Helpful visits');
 assert.equal((await read('admin')).flags.length,0);
 console.log('Unread counts, private reports, moderation and buyer-only reviews passed');
+
+assert.equal((await read('buyer')).searches[0].matches.length,0);
+assert.equal((await read('buyer')).performance,undefined);
+assert.equal((await read('broker')).performance.rating,4);
+assert.equal((await read('broker')).performance.deals,1);
+assert.equal((await call('buyer','deleteSearch',saved.id)).status,200);
+console.log('Private saved searches, price reductions, sale exclusion and broker stats passed')
