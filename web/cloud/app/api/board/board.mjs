@@ -44,12 +44,17 @@ async function testPayment(env,sql,actor,id){
 const rateSQL='COALESCE((SELECT bps FROM commission_policy WHERE id=1),50)';
 function preferences(raw){
  if(!raw||typeof raw.place!=='string'||typeof raw.beds!=='string'||typeof raw.max!=='string')return;
+ const {kind='',side='',min='',area=''}=raw;
+ if(!['','Apartment','Villa','Independent Floor','Penthouse','Studio'].includes(kind)||
+    !['','Owner','Broker'].includes(side)||typeof min!=='string'||typeof area!=='string'||
+    (min!==''&&(!/^\d{1,8}(\.\d{1,5})?$/.test(min)||+min<=0||+min>1e7))||
+    (area!==''&&(!/^[1-9]\d{0,7}$/.test(area)||+area>1e7)))return;
  const {city,beds,max}=raw,place=raw.place.trim().toLowerCase();
  if(!['','Delhi','Gurugram','Noida','Greater Noida','Faridabad','Ghaziabad'].includes(city)||
     place.length>65||/[<>\x00-\x1f]/.test(place)||!/^([1-9]|[1-4]\d|50)?$/.test(beds)||
     (max!==''&&(!/^\d{1,8}(\.\d{1,5})?$/.test(max)||Number(max)<=0||Number(max)>1e7))||
-    !(city||place||beds||max))return;
- return {city,place,beds,max:max?String(Number(max)):''}
+    (min&&max&&+min>+max)||!(city||place||beds||max||kind||side||min||area))return;
+ return {city,place,beds,max:max?String(Number(max)):'',...(kind&&{kind}),...(side&&{side}),...(min&&{min:String(+min)}),...(area&&{area})}
 }
 // Match only the same advertiser, inventory record and physical details across reposts.
 function candidates(rows,w){
@@ -57,6 +62,7 @@ function candidates(rows,w){
  for(const row of rows){
   if(row.mine||row.represented||!row.fresh||row.status!=='Approved')continue;
   const h=JSON.parse(row.snapshot);
+  if((w.kind&&h.kind!==w.kind)||(w.side&&w.side!==row.representation)||(w.area&&!(+h.area>=+w.area)))continue;
   if((w.city&&h.city!==w.city)||(w.beds&&String(h.beds)!==w.beds)||!h.place.toLowerCase().includes(w.place))continue;
   homes.push({id:row.id,price:h.price,key:JSON.stringify([row.broker,row.home,h.city,h.place,h.kind,h.beds,h.area])})
  }
@@ -64,10 +70,10 @@ function candidates(rows,w){
 }
 function recommend(rows,search){
  const filters=JSON.parse(search.filters),limit=filters.max?Math.round(Number(filters.max)*100000):Infinity;
- const before=new Map(JSON.parse(search.baseline));
- const matches=candidates(rows,filters).filter(x=>x.price<=limit).map(x=>{
+ const floor=Math.round(Number(filters.min||0)*100000),before=new Map(JSON.parse(search.baseline));
+ const matches=candidates(rows,filters).filter(x=>x.price>=floor&&x.price<=limit).map(x=>{
   const old=before.get(x.key);
-  return {id:x.id,price:x.price,isNew:old==null||old>limit,drop:old>x.price?old-x.price:0}
+  return {id:x.id,price:x.price,isNew:old==null||old<floor||old>limit,drop:old>x.price?old-x.price:0}
  }).sort((a,b)=>b.drop-a.drop||Number(b.isNew)-Number(a.isNew)||a.price-b.price);
  return {id:search.id,filters,checked:search.checked,matches}
 }
