@@ -62,15 +62,17 @@ export async function board(req,env){
    }
    if(id){
     const row=await sql(`SELECT id FROM listings l WHERE l.id=? AND
-     (broker=? OR (?=1 AND status='Pending' AND ${current}) OR (status='Approved' AND ${current}))`,id,actor,+admin).first();
+     (broker=? OR principal=? OR (?=1 AND status='Pending' AND ${current}) OR (status='Approved' AND ${current}))`,id,actor,actor,+admin).first();
     if(!row)return fail(404);
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
-   const rows=await sql(`SELECT id,broker=? AS mine,direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
+   const rows=await sql(`SELECT id,broker=? AS mine,principal=? AS represented,consent_at,
+     CASE WHEN principal=? THEN (SELECT agency FROM broker_applications WHERE actor=l.broker) END AS agent,
+     direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
-     FROM listings l WHERE broker=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
-     ORDER BY created_at DESC LIMIT 250`,actor,actor,+admin).all();
+     FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
+     ORDER BY created_at DESC LIMIT 250`,actor,actor,actor,actor,actor,+admin).all();
    const cards=rows.results.map(({snapshot,...r})=>{
     const h=JSON.parse(snapshot);
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
@@ -94,10 +96,15 @@ export async function board(req,env){
     COALESCE(SUM(CASE WHEN i.visit_state='Confirmed' THEN 1 ELSE 0 END),0) AS visits
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
-   return send({admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
+   return send({ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
+  if(op==='ownerCode'){
+   if(role!=='Seller'&&!admin)return fail(403);
+   return await updated(sql('INSERT INTO owner_codes(actor,code) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET code=excluded.code,issued=CURRENT_TIMESTAMP',actor,crypto.randomUUID()))
+  }
   if(op==='rate'){
    if(!admin)return fail(403);
    const data=await req.json().catch(()=>null);
@@ -112,6 +119,13 @@ export async function board(req,env){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='authorize'){
+   return await updated(sql(`UPDATE listings AS l SET status='Approved',consent_at=CURRENT_TIMESTAMP
+    WHERE id=? AND principal=? AND broker<>? AND status='Pending' AND representation='Broker' AND ${current}`,id,actor,actor))
+  }
+  if(op==='refuse'||op==='revoke'){
+   return await updated(sql("UPDATE listings SET status='Declined' WHERE id=? AND principal=? AND status=? AND NOT EXISTS(SELECT 1 FROM sale_reports WHERE listing=?)",id,actor,op==='refuse'?'Pending':'Approved',id))
+  }
   if(op==='testPayment')return await testPayment(env,sql,actor,id);
   if(op==='hide'){
    if(!admin)return fail(403);
@@ -153,6 +167,8 @@ export async function board(req,env){
   if(['submit','reply'].includes(op)&&!canList)return fail(403);
   if(op==='submit'){
    const side=req.headers.get('x-arei-side');
+   const code=req.headers.get('x-arei-owner-code')||'';
+   if(role==='Broker'&&side!=='Broker')return fail(403);
    const rawBps=req.headers.get('x-arei-brokerage')||'0';
    const payer=req.headers.get('x-arei-payer');
    if(side==='Broker'){
@@ -168,14 +184,20 @@ export async function board(req,env){
    if(!row)return fail();
    const bytes=new Uint8Array(await req.arrayBuffer());
    if(bytes.length>600000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return fail(415);
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
    const token=crypto.randomUUID();
    await BUCKET.put(key(token),bytes,{httpMetadata:{contentType:'image/jpeg'}});
    try{
-    const direct=req.headers.get('x-arei-direct')==='1';
-    const added=await sql(`INSERT INTO listings(id,broker,home,snapshot,status,direct,representation,brokerage_bps,brokerage_from)
-      SELECT ?,?,?,?,?,?,?,?,? WHERE ?=0 OR (SELECT COUNT(*) FROM listings WHERE broker=? AND direct=1)<5`,
-      token,actor,id,row.snapshot,direct?'Approved':'Pending',+direct,side,Number(rawBps),payer,+direct,actor).run();
-    if(!added.meta.changes){await BUCKET.delete(key(token));return fail()}
+    const delegated=side==='Broker';
+    const direct=delegated||req.headers.get('x-arei-direct')==='1';
+    const added=await sql(`INSERT INTO listings(id,broker,home,snapshot,status,direct,representation,brokerage_bps,brokerage_from,principal,photo_hash)
+      SELECT ?,?,?,?,?,?,?,?,?,o.actor,? FROM (SELECT 1) LEFT JOIN owner_codes o
+      ON ?=1 AND o.code=? AND o.actor<>? AND o.issued>datetime('now','-1 day')
+      WHERE (?=0 OR o.actor IS NOT NULL)
+      AND (?=0 OR (SELECT COUNT(*) FROM listings WHERE broker=? AND direct=1)<5)
+      AND NOT EXISTS(SELECT 1 FROM listings l WHERE l.photo_hash=? AND l.status IN ('Pending','Approved') AND ${current})`,
+      token,actor,id,row.snapshot,direct&&!delegated?'Approved':'Pending',+direct,side,Number(rawBps),payer,hash,+delegated,code,actor,+delegated,+direct,actor,hash).run();
+    if(!added.meta.changes){await BUCKET.delete(key(token));return fail(422)}
    }catch{await BUCKET.delete(key(token));return fail()}
    return send({ok:true})
   }
@@ -189,13 +211,13 @@ export async function board(req,env){
   }
   if(op==='approve'||op==='decline'){
    if(!admin)return fail(403);
-   return await updated(sql(`UPDATE listings AS l SET status=? WHERE id=? AND status='Pending' AND ${current}`,op==='approve'?'Approved':'Declined',id))
+   return await updated(sql(`UPDATE listings AS l SET status=? WHERE id=? AND principal IS NULL AND status='Pending' AND ${current}`,op==='approve'?'Approved':'Declined',id))
   }
   const value=url.searchParams.get('value');
   if(op==='ask'&&allowed.includes(value)){
    return await updated(sql(`INSERT OR IGNORE INTO interests(id,listing,buyer,purpose)
-    SELECT ?,l.id,?,? FROM listings l WHERE l.id=? AND l.broker<>? AND l.status='Approved' AND ${current}`,
-    crypto.randomUUID(),actor,value,id,actor))
+    SELECT ?,l.id,?,? FROM listings l WHERE l.id=? AND l.broker<>? AND l.principal IS NOT ? AND l.status='Approved' AND ${current}`,
+    crypto.randomUUID(),actor,value,id,actor,actor))
   }
   // Keep the exact UTC slot in the update condition so a stale tab cannot confirm another visit.
   if(['propose','acceptVisit','declineVisit','cancelVisit'].includes(op)){
