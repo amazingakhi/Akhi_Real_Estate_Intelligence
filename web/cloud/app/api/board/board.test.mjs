@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -80,12 +80,12 @@ console.log('Board lifecycle passed');
 // Self-service flow. No admin action is needed for the seller or buyer.
 db.prepare("INSERT INTO arei_profiles(actor,nickname,interest) VALUES ('owner','Owner','Sell')").run();
 db.prepare("INSERT INTO broker_desks(owner_id,revision,payload) VALUES('owner',1,?)").run(payload());
-async function direct(u,op,id,data){
+async function direct(u,op,id,data,extra={}){
  return board(new Request('https://arei.test/api/board?'+new URLSearchParams({op,id,rev:1}),{
-  method:op==='thread'?'GET':'POST',headers:{'oai-authenticated-user-id':u,'oai-authenticated-user-email':u+'@example.test','x-arei-board':'1','x-arei-direct':'1','content-type':op==='submit'?'image/jpeg':'application/json'},
+  method:op==='thread'?'GET':'POST',headers:{'oai-authenticated-user-id':u,'oai-authenticated-user-email':u+'@example.test','x-arei-board':'1','x-arei-direct':'1',...extra,'content-type':op==='submit'?'image/jpeg':'application/json'},
   body:op==='submit'?new Uint8Array([255,216,255,0,255,217]):JSON.stringify(data)}),env)
 }
-assert.equal((await direct('owner','submit',home.id)).status,200);
+assert.equal((await direct('owner','submit',home.id,null,{'x-arei-side':'Owner'})).status,200);
 const listed=(await read('buyer')).cards[0];
 assert.equal(listed.direct,1);
 assert.equal(listed.status,'Approved');
@@ -151,3 +151,24 @@ try{
  assert.equal((await read('admin')).earnings.simulated,4150000);
 }finally{globalThis.fetch=realFetch}
 console.log('Rate locking, automatic commission, isolation, replay and mock provider checks passed');
+const headers={'x-arei-side':'Broker','x-arei-brokerage':'125','x-arei-payer':'Owner','x-arei-mandate':'1'};
+assert.equal((await direct('owner','submit',home.id,null,headers)).status,403);
+assert.equal((await direct('broker','submit',home.id,null,{...headers,'x-arei-mandate':'0'})).status,400);
+assert.equal((await direct('broker','submit',home.id,null,{...headers,'x-arei-brokerage':'1001'})).status,400);
+assert.equal((await direct('broker','submit',home.id,null,headers)).status,200);
+const property=(await read('buyer')).cards[0];
+assert.equal(property.representation,'Broker');
+assert.equal(property.brokerage_from,'Owner');
+assert.equal(property.brokerage_bps,125);
+assert.equal((await call('buyer','ask',property.id,'Ask about price')).status,200);
+const thread=(await read('broker')).messages[0];
+assert.equal(thread.brokerage_bps,125);
+const deal={price:5000000,bps:100,brokerage_bps:0};
+assert.equal((await direct('broker','reportSale',thread.id,deal)).status,200);
+assert.equal((await direct('buyer','confirmSale',thread.id,deal)).status,200);
+const receipt=(await read('broker')).sales[0];
+assert.equal(receipt.brokerage_paise,6250000);
+assert.equal(receipt.fee_paise,5000000);
+assert.equal((await read('admin')).earnings.brokerage,6250000);
+assert.equal((await read('owner')).sales[0].brokerage_paise,0);
+console.log('Broker mandate, owner isolation, rate bounds and separate commissions passed');
