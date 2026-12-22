@@ -67,7 +67,7 @@ export async function board(req,env){
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
-   const rows=await sql(`SELECT id,broker=? AS mine,direct,status,snapshot,created_at,
+   const rows=await sql(`SELECT id,broker=? AS mine,direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
      ORDER BY created_at DESC LIMIT 250`,actor,actor,+admin).all();
@@ -76,14 +76,14 @@ export async function board(req,env){
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
    const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
-     i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
+     l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
-   const sales=await sql('SELECT listing,price,recorded,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+   const sales=await sql('SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
    const policy=await sql('SELECT bps,revision FROM commission_policy WHERE id=?',1).first()||{bps:50,revision:0};
-   const ledger=admin?(await sql('SELECT listing,price,recorded,fee_bps,fee_paise,test_paid_at FROM sale_reports ORDER BY recorded DESC,listing LIMIT ?',100).all()).results:undefined;
-   const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,
+   const ledger=admin?(await sql('SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at FROM sale_reports ORDER BY recorded DESC,listing LIMIT ?',100).all()).results:undefined;
+   const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,COALESCE(SUM(brokerage_paise),0) AS brokerage,
     COALESCE(SUM(CASE WHEN test_paid_at IS NOT NULL THEN fee_paise ELSE 0 END),0) AS simulated
     FROM sale_reports WHERE ?=1`,+admin).first():undefined;
    const totals=admin?await sql('SELECT COUNT(*) AS deals,COALESCE(SUM(price),0) AS volume FROM sale_reports WHERE ?=1',+admin).first():undefined;
@@ -140,9 +140,10 @@ export async function board(req,env){
     return await updated(sql(`UPDATE interests SET reported_price=NULL,fee_bps=NULL WHERE id IN (SELECT i.id ${active}
      AND i.reported_price=?)`,id,actor,actor,price))
    }
-   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price,fee_bps,fee_paise)
+   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price,fee_bps,fee_paise,representation,brokerage_bps,brokerage_from,brokerage_paise)
     SELECT l.id,l.broker,i.buyer,i.reported_price,i.fee_bps,
-     CAST((i.reported_price*i.fee_bps+50)/100 AS INTEGER) ${active} AND i.buyer=? AND i.reported_price=? AND COALESCE(i.fee_bps,-1)=?`,id,actor,actor,actor,price,payload.bps??-1))
+     CAST((i.reported_price*i.fee_bps+50)/100 AS INTEGER),l.representation,l.brokerage_bps,l.brokerage_from,
+     CAST((i.reported_price*l.brokerage_bps+50)/100 AS INTEGER) ${active} AND i.buyer=? AND i.reported_price=? AND COALESCE(i.fee_bps,-1)=?`,id,actor,actor,actor,price,payload.bps??-1))
   }
   if(['grant','deny','suspend','restore'].includes(op)){
    if(!admin)return fail(403);
@@ -151,6 +152,14 @@ export async function board(req,env){
   }
   if(['submit','reply'].includes(op)&&!canList)return fail(403);
   if(op==='submit'){
+   const side=req.headers.get('x-arei-side');
+   const rawBps=req.headers.get('x-arei-brokerage')||'0';
+   const payer=req.headers.get('x-arei-payer');
+   if(side==='Broker'){
+    if(role!=='Broker'&&!admin)return fail(403);
+    if(req.headers.get('x-arei-mandate')!=='1'||!['Owner','Buyer'].includes(payer)||
+       !/^\d{1,4}$/.test(rawBps)||Number(rawBps)>1000)return fail(400)
+   }else if((side!==null&&side!=='Owner')||rawBps!=='0'||payer)return fail(400);
    if(req.headers.get('content-type')!=='image/jpeg'||Number(req.headers.get('content-length'))>600000)return fail(415);
    const row=await sql(`SELECT j.value AS snapshot FROM broker_desks d,json_each(d.payload,'$.homes') j
      WHERE d.owner_id=? AND json_extract(j.value,'$.id')=? AND json_extract(j.value,'$.status')='Active'
@@ -163,9 +172,9 @@ export async function board(req,env){
    await BUCKET.put(key(token),bytes,{httpMetadata:{contentType:'image/jpeg'}});
    try{
     const direct=req.headers.get('x-arei-direct')==='1';
-    const added=await sql(`INSERT INTO listings(id,broker,home,snapshot,status,direct)
-      SELECT ?,?,?,?,?,? WHERE ?=0 OR (SELECT COUNT(*) FROM listings WHERE broker=? AND direct=1)<5`,
-      token,actor,id,row.snapshot,direct?'Approved':'Pending',+direct,+direct,actor).run();
+    const added=await sql(`INSERT INTO listings(id,broker,home,snapshot,status,direct,representation,brokerage_bps,brokerage_from)
+      SELECT ?,?,?,?,?,?,?,?,? WHERE ?=0 OR (SELECT COUNT(*) FROM listings WHERE broker=? AND direct=1)<5`,
+      token,actor,id,row.snapshot,direct?'Approved':'Pending',+direct,side,Number(rawBps),payer,+direct,actor).run();
     if(!added.meta.changes){await BUCKET.delete(key(token));return fail()}
    }catch{await BUCKET.delete(key(token));return fail()}
    return send({ok:true})
