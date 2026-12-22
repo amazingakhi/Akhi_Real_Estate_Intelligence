@@ -42,6 +42,35 @@ async function testPayment(env,sql,actor,id){
  return send({status:'created',url:link.short_url})
 }
 const rateSQL='COALESCE((SELECT bps FROM commission_policy WHERE id=1),50)';
+function preferences(raw){
+ if(!raw||typeof raw.place!=='string'||typeof raw.beds!=='string'||typeof raw.max!=='string')return;
+ const {city,beds,max}=raw,place=raw.place.trim().toLowerCase();
+ if(!['','Delhi','Gurugram','Noida','Greater Noida','Faridabad','Ghaziabad'].includes(city)||
+    place.length>65||/[<>\x00-\x1f]/.test(place)||!/^([1-9]|[1-4]\d|50)?$/.test(beds)||
+    (max!==''&&(!/^\d{1,8}(\.\d{1,5})?$/.test(max)||Number(max)<=0||Number(max)>1e7))||
+    !(city||place||beds||max))return;
+ return {city,place,beds,max:max?String(Number(max)):''}
+}
+// Match only the same advertiser, inventory record and physical details across reposts.
+function candidates(rows,w){
+ const homes=[];
+ for(const row of rows){
+  if(row.mine||row.represented||!row.fresh||row.status!=='Approved')continue;
+  const h=JSON.parse(row.snapshot);
+  if((w.city&&h.city!==w.city)||(w.beds&&String(h.beds)!==w.beds)||!h.place.toLowerCase().includes(w.place))continue;
+  homes.push({id:row.id,price:h.price,key:JSON.stringify([row.broker,row.home,h.city,h.place,h.kind,h.beds,h.area])})
+ }
+ return homes
+}
+function recommend(rows,search){
+ const filters=JSON.parse(search.filters),limit=filters.max?Math.round(Number(filters.max)*100000):Infinity;
+ const before=new Map(JSON.parse(search.baseline));
+ const matches=candidates(rows,filters).filter(x=>x.price<=limit).map(x=>{
+  const old=before.get(x.key);
+  return {id:x.id,price:x.price,isNew:old==null||old>limit,drop:old>x.price?old-x.price:0}
+ }).sort((a,b)=>b.drop-a.drop||Number(b.isNew)-Number(a.isNew)||a.price-b.price);
+ return {id:search.id,filters,checked:search.checked,matches}
+}
 export async function board(req,env){
  const {DB,BUCKET,AREI_REVIEWER}=env;
  const actor=req.headers.get('oai-authenticated-user-id');
@@ -52,6 +81,16 @@ export async function board(req,env){
  const updated=async stmt=>(await stmt.run()).meta.changes===1?send({ok:true}):fail();
  try{
   const {role,canList}=await membership(req,{DB,AREI_REVIEWER});
+  const inventory=async()=>sql(`SELECT id,broker,home,broker=? AS mine,principal=? AS represented,consent_at,
+     CASE WHEN principal=? THEN (SELECT agency FROM broker_applications WHERE actor=l.broker) END AS agent,
+     (SELECT count(*) FROM listing_flags f WHERE f.listing=l.id AND f.reporter=?) AS flagged,
+     CASE WHEN representation='Broker' THEN (SELECT round(avg(r.stars),1) FROM broker_reviews r WHERE r.broker=l.broker) END AS rating,
+     CASE WHEN representation='Broker' THEN (SELECT count(*) FROM broker_reviews r WHERE r.broker=l.broker) END AS ratings,
+     CASE WHEN representation='Broker' THEN (SELECT group_concat(feedback,'|') FROM (SELECT feedback FROM broker_reviews r WHERE r.broker=l.broker ORDER BY created DESC,listing LIMIT 3)) END AS feedback,
+     direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
+     EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
+     FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
+     ORDER BY created_at DESC,id LIMIT 250`,actor,actor,actor,actor,actor,actor,+admin).all();
   if(req.method==='GET'){
    if(id&&op==='thread'){
     const row=await sql(`SELECT i.id FROM interests i JOIN listings l ON i.listing=l.id WHERE i.id=?
@@ -74,17 +113,13 @@ export async function board(req,env){
     FROM listing_flags f JOIN listings l ON l.id=f.listing
     WHERE f.dismissed IS NULL AND l.status='Approved' AND ${current}
     ORDER BY reports DESC,f.created LIMIT ?`,100).all()).results:undefined;
-   const rows=await sql(`SELECT id,broker=? AS mine,principal=? AS represented,consent_at,
-     CASE WHEN principal=? THEN (SELECT agency FROM broker_applications WHERE actor=l.broker) END AS agent,
-     (SELECT count(*) FROM listing_flags f WHERE f.listing=l.id AND f.reporter=?) AS flagged,
-     CASE WHEN representation='Broker' THEN (SELECT round(avg(r.stars),1) FROM broker_reviews r WHERE r.broker=l.broker) END AS rating,
-     CASE WHEN representation='Broker' THEN (SELECT count(*) FROM broker_reviews r WHERE r.broker=l.broker) END AS ratings,
-     CASE WHEN representation='Broker' THEN (SELECT group_concat(feedback,'|') FROM (SELECT feedback FROM broker_reviews r WHERE r.broker=l.broker ORDER BY created DESC,listing LIMIT 3)) END AS feedback,
-     direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
-     EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
-     FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
-     ORDER BY created_at DESC LIMIT 250`,actor,actor,actor,actor,actor,actor,+admin).all();
-   const cards=rows.results.map(({snapshot,...r})=>{
+   const rows=await inventory();
+   const searches=(await sql('SELECT id,filters,baseline,checked FROM buyer_searches WHERE actor=? ORDER BY checked DESC,id',actor).all()).results.map(s=>recommend(rows.results,s));
+   const performance=canList?await sql(`SELECT count(*) AS deals,coalesce(sum(brokerage_paise),0) AS brokerage,
+    (SELECT round(avg(stars),1) FROM broker_reviews WHERE broker=?) AS rating,
+    (SELECT count(*) FROM broker_reviews WHERE broker=?) AS ratings
+    FROM sale_reports WHERE seller=? AND representation='Broker'`,actor,actor,actor).first():undefined;
+   const cards=rows.results.map(({snapshot,broker,home,...r})=>{
     const h=JSON.parse(snapshot);
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
@@ -110,10 +145,21 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
+  if(op==='saveSearch'||op==='markSearch'){
+   const prior=op==='markSearch'?await sql('SELECT filters FROM buyer_searches WHERE actor=? AND id=?',actor,id).first():null;
+   if(op==='markSearch'&&!prior)return fail(404);
+   const w=prior?JSON.parse(prior.filters):preferences(await req.json().catch(()=>null));
+   if(!w)return fail(400);
+   const baseline=JSON.stringify(candidates((await inventory()).results,w).map(x=>[x.key,x.price]));
+   if(prior)return await updated(sql('UPDATE buyer_searches SET baseline=?,checked=CURRENT_TIMESTAMP WHERE actor=? AND id=?',baseline,actor,id));
+   return await updated(sql(`INSERT OR IGNORE INTO buyer_searches(id,actor,filters,baseline)
+    SELECT ?,?,?,? WHERE (SELECT count(*) FROM buyer_searches WHERE actor=?)<5`,crypto.randomUUID(),actor,JSON.stringify(w),baseline,actor))
+  }
+  if(op==='deleteSearch')return await updated(sql('DELETE FROM buyer_searches WHERE actor=? AND id=?',actor,id));
   if(op==='ownerCode'){
    if(role!=='Seller'&&!admin)return fail(403);
    return await updated(sql('INSERT INTO owner_codes(actor,code) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET code=excluded.code,issued=CURRENT_TIMESTAMP',actor,crypto.randomUUID()))
