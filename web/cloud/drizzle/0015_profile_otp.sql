@@ -1,0 +1,10 @@
+CREATE TABLE profile_otp (
+ actor TEXT PRIMARY KEY NOT NULL REFERENCES arei_profiles(actor) ON DELETE CASCADE,
+ sealed TEXT NOT NULL,
+ recovery TEXT NOT NULL,
+ started INTEGER NOT NULL,
+ enabled INTEGER,
+ last_step INTEGER NOT NULL DEFAULT -1,
+ failures INTEGER NOT NULL DEFAULT 0,
+ retry_at INTEGER NOT NULL DEFAULT 0
+);
