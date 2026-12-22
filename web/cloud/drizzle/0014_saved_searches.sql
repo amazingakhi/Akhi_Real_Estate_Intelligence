@@ -1,0 +1,8 @@
+CREATE TABLE buyer_searches (
+ id TEXT PRIMARY KEY NOT NULL,
+ actor TEXT NOT NULL,
+ filters TEXT NOT NULL,
+ baseline TEXT NOT NULL,
+ checked TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(actor,filters)
+);
