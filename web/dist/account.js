@@ -71,9 +71,16 @@ function initAccount(){
    if(token!==revision||current!=='admin')return;
    if(a.role!=='Admin'||!b.admin||!p.admin)throw Error('403');
    const applicants=b.applications.filter(x=>x.status==='Pending');
-   const homes=b.cards.filter(x=>x.status==='Pending'&&x.fresh);
+   const homes=b.cards.filter(x=>x.status==='Pending'&&x.fresh&&x.representation!=='Broker');
    const metrics=[['Registered profiles',a.registrations],['Broker requests',applicants.length],['Property reviews',homes.length],['Plan requests',p.pending.length]];
    root.innerHTML='<div class="reviewStats">'+metrics.map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')+'</div>'+
+    group('Listing reports · '+b.flags.length,b.flags.map(x=>`<article>
+     <strong>${x.reports>1||x.reason==='Payment demand'?'Priority review · ':''}${esc(x.reason)}</strong>
+     <p>${esc(x.city)} · ${esc(x.place)} · ${lakh(x.price)} · #${esc(x.listing.slice(0,8))}</p>
+     <img loading="lazy" src="/api/board?id=${x.listing}" alt="Reported property">
+     <small>${x.reports} open reports on this listing · ${esc(x.created)} UTC</small>
+     <div><button class="solid" data-review="board" data-id="${x.listing}" data-op="hide">Hide listing</button>
+     <button class="outline" data-review="board" data-id="${x.ticket}" data-op="dismissFlag">Dismiss report</button></div></article>`))+
     group('Broker requests',applicants.map(x=>`<article><b>${esc(x.agency)}</b> · ${esc(x.requested)} UTC<div>${action('board',x.ticket,['grant','Grant access'],['deny','Decline'])}</div></article>`))+
     group('Property reviews',homes.map(x=>`<article><img loading="lazy" src="/api/board?id=${x.id}" alt="Listing photo"><b>${esc(x.city)} · ${esc(x.place)}</b><p>${esc(x.kind)} · ${esc(x.beds)} BHK · ${fmt(x.area)} sq ft · ${lakh(x.price)}</p><p>Only approve actual property photos.</p><div>${action('board',x.id,['approve','Approve'],['decline','Decline'])}</div></article>`))+
     group('Plan requests',p.pending.map(x=>`<article><b>${esc(x.requested)}</b> · #${esc(x.ticket.slice(0,8))} · ${esc(x.submitted)} UTC<div>${action('plans',x.ticket,['approve','Approve 30 days'],['decline','Decline'])}</div></article>`));
