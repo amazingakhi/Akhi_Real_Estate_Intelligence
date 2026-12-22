@@ -92,7 +92,7 @@ function initAccount(){
      </form>
      <p id="calc14" role="status"></p>
      <small>New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.</small>
-     <div class="between"><h3>Commission ledger</h3><button id="csv14" class="outline" ${b.ledger.length?'':'disabled'}>Download CSV</button></div>
+     <p>Estimated broker fees · ${inr14(b.earnings.brokerage)} · Excluded from AREI revenue</p><div class="between"><h3>Commission ledger</h3><button id="csv14" class="outline" ${b.ledger.length?'':'disabled'}>Download CSV</button></div>
      ${b.ledger.length?`<p>Latest 100 confirmed reports · IST</p><div class="cmpScroll"><table><thead><tr>${['Sale ID','Date','Sale value','Rate','AREI fee','Brokerage','Status'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${b.ledger.map(d=>`<tr><td>#${esc(d.listing.slice(0,8))}</td><td>${date14(d.recorded)}</td><td>₹${fmt(d.price)}</td><td>${d.fee_bps==null?'—':d.fee_bps/100+'%'}</td><td>${d.fee_paise==null?'—':inr14(d.fee_paise)}</td><td>${d.representation==="Broker"?inr14(d.brokerage_paise)+" · "+esc(d.brokerage_from):"—"}</td><td>${state14(d)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Entries appear when both sides confirm a sale.</p>'}
     </section>`);
    function estimate(){
