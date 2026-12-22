@@ -119,3 +119,8 @@
 #calc14{font-weight:650;color:var(--accent)}
 #history13 article{padding:12px 0;border-bottom:1px solid var(--edge)}
 @media(max-width:650px){#commission14 .reviewStats{grid-template-columns:1fr}#commission14 .reviewStats div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px}#commission14 .reviewStats strong{margin:0}#commission14 .between{flex-wrap:wrap}}
+.role15,#terms15{background:#ecf8f4;color:#125447;border:1px solid #b4dfd1;border-radius:12px;padding:12px;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
+#terms15{min-width:0;grid-column:1/-1}
+#terms15[hidden]{display:none!important}
+#terms15 label{display:block;margin:8px 0}
+#terms15 input[type=checkbox]{width:auto}
