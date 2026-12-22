@@ -331,6 +331,7 @@ function initDesk(){
  });
  const chat=document.createElement('dialog');
  chat.id='chat13';chat.setAttribute('aria-labelledby','chatTitle');panel.append(chat);
+ let currentBps=0;
  let activeChat=null,tick13=0,writing=false;
  chat.onclose=()=>{activeChat=null;tick13++;chat.replaceChildren()};
  async function readChat(){
@@ -365,6 +366,7 @@ function initDesk(){
  function openChat(m){
   activeChat=m;
   const amount=m.reported_price;
+  const bps=amount?m.fee_bps:currentBps;
   chat.innerHTML=`<div class="between"><h2 id="chatTitle">Private chat</h2><button class="outline" id="close13">Close</button></div>
    <strong>${title(m)} · ${lakh(m.price)}</strong>
    <p>${hindi?'पासवर्ड, OTP, पहचान पत्र या बैंक विवरण न भेजें।':'Keep passwords, OTPs, ID documents and bank details out of chat.'}</p>
@@ -373,17 +375,26 @@ function initDesk(){
    <p role="status" id="chatNote"></p>
    <details><summary>Report completed sale</summary>
    <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
+   <p id="saleFee14" role="status"></p>
    ${amount?`<p><span>Seller reported</span> · ₹${fmt(amount)}</p><div class="tools">
     ${m.outgoing?'<button id="confirm13" class="solid">Confirm amount</button>':''}
     <button id="reject13" class="outline">${m.outgoing?'Reject amount':'Withdraw report'}</button></div>`:
     m.outgoing?'<p>Waiting for the seller to report the final amount.</p>':'<form id="sell13"><label><span>Final price (₹)</span><input type="number" min="1000" max="1000000000000" required step="1" id="amount13"></label><button class="outline">Report completed sale</button></form>'}</details>`;
   $('close13').onclick=()=>chat.close();
   $('msgForm').onsubmit=e=>{e.preventDefault();const text=$('message13').value.trim();if(text)post13('chat',{text})};
-  if($('sell13'))$('sell13').onsubmit=e=>{e.preventDefault();post13('reportSale',{price:$('amount13').valueAsNumber})};
+  function showFee(){
+   const price=amount||$('amount13')?.valueAsNumber;
+   $('saleFee14').textContent=bps==null?'':(hindi?'विक्रेता का टेस्ट कमीशन · ':'Seller commission · Test only · ')+bps/100+'%'+(Number.isSafeInteger(price)&&price>0?' · '+inr14(Math.round(price*bps/100)):'')
+  }
+  showFee();
+  if($('sell13')){
+   $('amount13').oninput=showFee;
+   $('sell13').onsubmit=e=>{e.preventDefault();post13('reportSale',{price:$('amount13').valueAsNumber,bps})}
+  }
   if($('reject13'))$('reject13').onclick=()=>post13('rejectSale',{price:amount});
   if($('confirm13'))$('confirm13').onclick=e=>{
    if(!e.target.dataset.ready){e.target.dataset.ready=1;e.target.textContent='Confirm report';return}
-   post13('confirmSale',{price:amount})
+   post13('confirmSale',{price:amount,bps})
   };
   chat.showModal();readChat()
  }
@@ -470,11 +481,15 @@ function initDesk(){
    if(!response.ok)throw Error();
    const data=await response.json();
    if(token!==sequence)return;
+   currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
    content.innerHTML=`<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
-   ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>'<p><b>'+ (d.selling?'Seller':'Buyer')+'</b> · #'+esc(d.listing.slice(0,8))+' · ₹'+fmt(d.price)+' · '+ist(d.recorded.replace(' ','T')+'Z')+'</p>').join('')}<small>Self-reported amounts. No payment collected.</small></section>`:''}
+   <p class="rate14">${hindi?'विक्रेता का टेस्ट कमीशन':'Seller commission · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
+   ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?'Seller':'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
+    ${d.selling&&d.fee_paise!=null?`<p>Test commission · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
+    ${data.testEnabled&&!d.test_paid_at&&d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:''}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
    <section id="inbox12"></section><div id="membership"></div><details id="sendOffer"><summary>Post property</summary>
    ${homes.length?`<form id="photoForm"><label><span>Choose an active home</span><select name="home" required><option value="">Select a property</option>${homes.map(h=>'<option value="'+h.id+'">'+title(h)+' · '+esc(h.beds)+' BHK · '+lakh(h.price)+'</option>').join('')}</select></label>
    <label><span>Photo (JPEG, PNG or WebP)</span><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp" required></label>
@@ -488,6 +503,18 @@ function initDesk(){
    ${group('My submissions',data.cards.filter(c=>c.mine&&!(c.fresh&&(c.status==='Approved'||(c.status==='Pending'&&data.admin)))))}
    <p>Withdrawn listings lose their photo and board enquiries.</p>`;
    if($('seller13'))$('seller13').onclick=()=>{$('accountBtn').dataset.sell='1';$('accountBtn').click()};
+   for(const btn of content.querySelectorAll('[data-testlink]'))btn.onclick=async()=>{
+    btn.disabled=true;const note=btn.nextElementSibling;
+    try{
+     const res=await fetch('/api/board?op=testPayment&id='+btn.dataset.testlink,{method:'POST',headers:{'X-AREI-Board':'1'}});
+     if(!res.ok)throw Error();
+     const payment=await res.json();
+     if(payment.status==='paid'){await refreshBoard();return}
+     const link=document.createElement('a');link.href=payment.url;link.rel='noreferrer';link.target='_blank';
+     link.textContent='Continue to Razorpay test checkout';note.replaceChildren(link)
+    }catch{note.textContent='Test payment unavailable. No real charge.'}
+    finally{btn.disabled=false}
+   };
    roles(data);inbox(data);searchBoard(data);
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
