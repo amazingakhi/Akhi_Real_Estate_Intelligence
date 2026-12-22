@@ -183,3 +183,11 @@
 .option20 div:first-child{flex:1 1 180px}
 #reply button{margin:5px 8px 5px 0}
 @media(max-width:640px){.numbers20{grid-template-columns:1fr 1fr}.tools20 select,.tools20 label,.tools20 .outline{width:100%}.pair20{gap:6px}.pair20 fieldset{padding:8px}#plan20 input{font-size:16px;padding:8px}.scroll20 td,.scroll20 th{font-size:13px;padding:8px 4px}}
+#security21{border-top:1px solid var(--edge);margin:18px 0;padding:8px 0 14px;overflow-wrap:anywhere}
+#security21 h3{margin:10px 0}
+#security21 details{padding:10px 0}
+#security21 code{display:block;user-select:all;padding:12px;margin:10px 0;background:#e5f6ee;color:#104634;letter-spacing:.04em;font-size:15px;overflow-wrap:anywhere;border-radius:10px}
+#security21 .consent21{display:flex;align-items:center;gap:10px}
+#security21 input[type=checkbox]{width:18px;height:18px;margin:0;flex-shrink:0}
+#security21 button{margin:4px 0}
+#security21 small{display:block;line-height:1.55}
