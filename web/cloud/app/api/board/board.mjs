@@ -77,6 +77,20 @@ function recommend(rows,search){
  }).sort((a,b)=>b.drop-a.drop||Number(b.isNew)-Number(a.isNew)||a.price-b.price);
  return {id:search.id,filters,checked:search.checked,matches}
 }
+async function proofImage(env,ticket,bytes,encrypt){
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(env.AREI_PROOF_KEY),x=>x.charCodeAt(0)),'AES-GCM',false,['encrypt','decrypt']);
+ const iv=encrypt?crypto.getRandomValues(new Uint8Array(12)):bytes.slice(0,12);
+ const params={name:'AES-GCM',iv,additionalData:new TextEncoder().encode(ticket)};
+ if(!encrypt)return crypto.subtle.decrypt(params,key,bytes.slice(12));
+ const sealed=await crypto.subtle.encrypt(params,key,bytes);
+ const result=new Uint8Array(sealed.byteLength+12);
+ result.set(iv);result.set(new Uint8Array(sealed),12);
+ return result.buffer
+}
+const eligible22=`l.status='Approved' AND ${current}`;
+const reviewable22=`FROM listing_proofs p JOIN listings l ON l.id=p.listing
+ WHERE p.status='Pending' AND p.submitted>datetime('now','-7 days')
+ AND p.owner<>? AND l.broker<>? AND ${eligible22}`;
 export async function board(req,env){
  const {DB,BUCKET,AREI_REVIEWER}=env;
  const actor=req.headers.get('oai-authenticated-user-id');
@@ -93,6 +107,7 @@ export async function board(req,env){
      CASE WHEN representation='Broker' THEN (SELECT round(avg(r.stars),1) FROM broker_reviews r WHERE r.broker=l.broker) END AS rating,
      CASE WHEN representation='Broker' THEN (SELECT count(*) FROM broker_reviews r WHERE r.broker=l.broker) END AS ratings,
      CASE WHEN representation='Broker' THEN (SELECT group_concat(feedback,'|') FROM (SELECT feedback FROM broker_reviews r WHERE r.broker=l.broker ORDER BY created DESC,listing LIMIT 3)) END AS feedback,
+     EXISTS(SELECT 1 FROM listing_proofs p WHERE p.listing=l.id AND p.status='Reviewed') AS proofReviewed,
      direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
@@ -112,6 +127,12 @@ export async function board(req,env){
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
+   await sql("UPDATE listing_proofs SET status='Replace',payload=NULL WHERE status='Pending' AND submitted<=datetime('now',?)",'-7 days').run();
+   const proofQueue=admin?(await sql(`SELECT p.ticket,p.kind,p.submitted,p.listing,
+    json_extract(l.snapshot,'$.city') AS city,json_extract(l.snapshot,'$.place') AS place,
+    json_extract(l.snapshot,'$.kind') AS homeType,json_extract(l.snapshot,'$.area') AS area
+    ${reviewable22} ORDER BY p.submitted LIMIT 50`,actor,actor).all()).results:undefined;
+   const myProofs=(await sql('SELECT ticket,listing,status,submitted,reviewed FROM listing_proofs WHERE owner=?',actor).all()).results;
    const flags=admin?(await sql(`SELECT f.ticket,f.listing,f.reason,f.created,
     json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.city') AS city,
     json_extract(l.snapshot,'$.price') AS price,
@@ -151,7 +172,7 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
@@ -184,6 +205,37 @@ export async function board(req,env){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='uploadProof'){
+   if(!env.AREI_PROOF_KEY)return fail(503);
+   const kind=req.headers.get('x-arei-document');
+   if(!['Deed','Allotment','Other'].includes(kind)||req.headers.get('x-arei-redacted')!=='1')return fail(400);
+   if(req.headers.get('content-type')!=='image/jpeg'||Number(req.headers.get('content-length'))>600000)return fail(415);
+   const permitted=`FROM listings l WHERE l.id=? AND ${eligible22} AND
+    ((l.representation='Owner' AND l.broker=?) OR (l.representation='Broker' AND l.principal=? AND l.consent_at IS NOT NULL))`;
+   if(admin||!await sql('SELECT l.id '+permitted,id,actor,actor).first())return fail(403);
+   const bytes=new Uint8Array(await req.arrayBuffer());
+   if(bytes.length>600000||bytes.length<128||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return fail(415);
+   const ticket=crypto.randomUUID(),payload=await proofImage(env,ticket,bytes,true);
+   return await updated(sql(`INSERT INTO listing_proofs(listing,ticket,owner,kind,status,payload)
+    SELECT l.id,?,?,?,'Pending',? ${permitted}
+    ON CONFLICT(listing) DO UPDATE SET ticket=excluded.ticket,kind=excluded.kind,status='Pending',
+     payload=excluded.payload,submitted=CURRENT_TIMESTAMP,reviewed=NULL
+    WHERE listing_proofs.owner=excluded.owner AND listing_proofs.status='Replace'`,ticket,actor,kind,payload,id,actor,actor))
+  }
+  if(op==='removeProof'){
+   return await updated(sql('DELETE FROM listing_proofs WHERE ticket=? AND owner=?',id,actor))
+  }
+  if(['readProof','acceptProof','replaceProof'].includes(op)){
+   if(!admin)return fail(403);
+   if(op==='readProof'){
+    const doc=await sql('SELECT p.payload '+reviewable22+' AND p.ticket=?',actor,actor,id).first();
+    if(!doc)return fail(404);
+    const bytes=await proofImage(env,id,new Uint8Array(doc.payload),false);
+    return new Response(bytes,{headers:{...privacy,'Content-Type':'image/jpeg','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'same-origin'}})
+   }
+   return await updated(sql(`UPDATE listing_proofs SET payload=NULL,reviewed=CURRENT_TIMESTAMP,status=?
+    WHERE ticket=? AND ticket IN (SELECT p.ticket ${reviewable22} AND p.ticket=?)`,op==='acceptProof'?'Reviewed':'Replace',id,actor,actor,id))
+  }
   if(op==='flag'){
    const reason=url.searchParams.get('value');
    if(!['Misleading photo','Wrong price','Unavailable property','No permission','Payment demand','Duplicate listing'].includes(reason))return fail(400);
