@@ -67,22 +67,35 @@ export async function board(req,env){
     const image=await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
+   const flags=admin?(await sql(`SELECT f.ticket,f.listing,f.reason,f.created,
+    json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.city') AS city,
+    json_extract(l.snapshot,'$.price') AS price,
+    (SELECT count(*) FROM listing_flags x WHERE x.listing=f.listing AND x.dismissed IS NULL) AS reports
+    FROM listing_flags f JOIN listings l ON l.id=f.listing
+    WHERE f.dismissed IS NULL AND l.status='Approved' AND ${current}
+    ORDER BY reports DESC,f.created LIMIT ?`,100).all()).results:undefined;
    const rows=await sql(`SELECT id,broker=? AS mine,principal=? AS represented,consent_at,
      CASE WHEN principal=? THEN (SELECT agency FROM broker_applications WHERE actor=l.broker) END AS agent,
+     (SELECT count(*) FROM listing_flags f WHERE f.listing=l.id AND f.reporter=?) AS flagged,
+     CASE WHEN representation='Broker' THEN (SELECT round(avg(r.stars),1) FROM broker_reviews r WHERE r.broker=l.broker) END AS rating,
+     CASE WHEN representation='Broker' THEN (SELECT count(*) FROM broker_reviews r WHERE r.broker=l.broker) END AS ratings,
+     CASE WHEN representation='Broker' THEN (SELECT group_concat(feedback,'|') FROM (SELECT feedback FROM broker_reviews r WHERE r.broker=l.broker ORDER BY created DESC,listing LIMIT 3)) END AS feedback,
      direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
-     ORDER BY created_at DESC LIMIT 250`,actor,actor,actor,actor,actor,+admin).all();
+     ORDER BY created_at DESC LIMIT 250`,actor,actor,actor,actor,actor,actor,+admin).all();
    const cards=rows.results.map(({snapshot,...r})=>{
     const h=JSON.parse(snapshot);
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
-   const messages=await sql(`SELECT i.id,i.listing,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
+   const messages=await sql(`SELECT i.id,i.listing,
+     (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))-
+      CASE WHEN i.buyer=? THEN i.buyer_seen ELSE i.seller_seen END AS unread,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
      l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
-     AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor).all();
-   const sales=await sql('SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+     AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
+   const sales=await sql('SELECT (SELECT r.stars FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS stars,(SELECT r.feedback FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS feedback,listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
    const policy=await sql('SELECT bps,revision FROM commission_policy WHERE id=?',1).first()||{bps:50,revision:0};
    const ledger=admin?(await sql('SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at FROM sale_reports ORDER BY recorded DESC,listing LIMIT ?',100).all()).results:undefined;
    const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,COALESCE(SUM(brokerage_paise),0) AS brokerage,
@@ -97,7 +110,7 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
@@ -119,6 +132,34 @@ export async function board(req,env){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(op==='flag'){
+   const reason=url.searchParams.get('value');
+   if(!['Misleading photo','Wrong price','Unavailable property','No permission','Payment demand','Duplicate listing'].includes(reason))return fail(400);
+   return await updated(sql(`INSERT OR IGNORE INTO listing_flags(ticket,listing,reporter,reason)
+    SELECT ?,id,?,? FROM listings l WHERE l.id=? AND broker<>? AND status='Approved' AND ${current}`,
+    crypto.randomUUID(),actor,reason,id,actor))
+  }
+  if(op==='dismissFlag'){
+   if(!admin)return fail(403);
+   return await updated(sql('UPDATE listing_flags SET dismissed=CURRENT_TIMESTAMP WHERE ticket=? AND dismissed IS NULL',id))
+  }
+  if(op==='review'){
+   const value=url.searchParams.get('value')||'';
+   if(!/^[1-5]:(Clear communication|Accurate listing|Helpful visits|Slow response|Unclear fees|Listing mismatch)$/.test(value))return fail(400);
+   return await updated(sql(`INSERT OR IGNORE INTO broker_reviews(listing,broker,stars,feedback)
+    SELECT listing,seller,?,? FROM sale_reports WHERE listing=? AND buyer=? AND seller<>? AND representation='Broker'`,Number(value[0]),value.slice(2),id,actor,actor))
+  }
+  if(op==='seen'){
+   const n=Number(url.searchParams.get('value'));
+   if(!Number.isInteger(n)||n<1||n>100)return fail(400);
+   return await updated(sql(`UPDATE interests SET
+    buyer_seen=CASE WHEN buyer=? THEN max(buyer_seen,?) ELSE buyer_seen END,
+    seller_seen=CASE WHEN buyer<>? THEN max(seller_seen,?) ELSE seller_seen END
+    WHERE id=? AND id IN (SELECT i.id FROM interests i JOIN listings l ON l.id=i.listing
+     WHERE i.id=? AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}
+     AND (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))>=?)`,
+    actor,n,actor,n,id,id,actor,actor,actor,n))
+  }
   if(op==='authorize'){
    return await updated(sql(`UPDATE listings AS l SET status='Approved',consent_at=CURRENT_TIMESTAMP
     WHERE id=? AND principal=? AND broker<>? AND status='Pending' AND representation='Broker' AND ${current}`,id,actor,actor))
