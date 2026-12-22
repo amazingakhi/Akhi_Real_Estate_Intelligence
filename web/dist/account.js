@@ -151,6 +151,13 @@ function initAccount(){
    const homes=b.cards.filter(x=>x.status==='Pending'&&x.fresh&&x.representation!=='Broker');
    const metrics=[['Registered profiles',a.registrations],['Broker requests',applicants.length],['Property reviews',homes.length],['Plan requests',p.pending.length]];
    root.innerHTML='<div class="reviewStats">'+metrics.map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')+'</div>'+
+    group((hindi?'दस्तावेज़ समीक्षा':'Ownership documents')+' · '+b.proofQueue.length,b.proofQueue.map(p=>`<article>
+     <strong>${esc(p.city)} · ${esc(p.place)} · #${p.listing.slice(0,8)}</strong>
+     <p>${esc(p.homeType)} · ${fmt(+p.area)} sq ft · ${esc(p.kind)} · ${date14(p.submitted)}</p>
+     <small>${hindi?'इलाका, प्रकार और क्षेत्रफल मिलाएँ। यह कानूनी सत्यापन नहीं है। निर्णय के बाद फोटो हट जाएगी।':'Compare locality, property type and area. This does not certify title. Either decision clears the image.'}</small>
+     <div><button class="outline" data-proof22="${p.ticket}">${hindi?'दस्तावेज़ देखें':'View proof'}</button></div><div class="view22"></div>
+     <div><button disabled class="solid" data-review="board" data-id="${p.ticket}" data-op="acceptProof">${hindi?'समीक्षा पूरी':'Mark reviewed'}</button>
+     <button class="outline" data-review="board" data-id="${p.ticket}" data-op="replaceProof">${hindi?'नई फोटो माँगें':'Request replacement'}</button></div></article>`))+
     group('Listing reports · '+b.flags.length,b.flags.map(x=>`<article>
      <strong>${x.reports>1||x.reason==='Payment demand'?'Priority review · ':''}${esc(x.reason)}</strong>
      <p>${esc(x.city)} · ${esc(x.place)} · ${lakh(x.price)} · #${esc(x.listing.slice(0,8))}</p>
@@ -203,7 +210,27 @@ function initAccount(){
    status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Active listings</span> '+b.activity.active+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
   }catch(e){if(token===revision)status.textContent=e.message==='403'?'Admin access required.':'Could not load reviews. Refresh to retry.'}
  }
+ async function inspect22(b){
+  const row=b.closest('article'),view=row.querySelector('.view22'),token=revision;
+  if(view.firstChild){view.replaceChildren();b.textContent=hindi?'दस्तावेज़ देखें':'View proof';return}
+  b.disabled=true;
+  try{
+   const res=await fetch('/api/board?op=readProof&id='+b.dataset.proof22,{method:'POST',cache:'no-store',headers:{'X-AREI-Board':'1'}});
+   if(!res.ok||res.headers.get('Content-Type')!=='image/jpeg')throw Error();
+   const url=URL.createObjectURL(await res.blob());
+   try{
+    const img=new Image();img.alt='Private property document';img.src=url;
+    await img.decode();
+    if(token!==revision||!b.isConnected||current!=='admin')return;
+    view.replaceChildren(img);
+    row.querySelector('[data-op=acceptProof]').disabled=false;
+    b.textContent=hindi?'दस्तावेज़ छिपाएँ':'Hide proof'
+   }finally{URL.revokeObjectURL(url)}
+  }catch{view.textContent=hindi?'फोटो नहीं खुली। रिफ्रेश करें।':'Cannot open image. Refresh or request a replacement.'}
+  finally{b.disabled=false}
+ }
  root.onclick=async e=>{
+  const proof=e.target.closest('[data-proof22]');if(proof&&!posting){await inspect22(proof);return}
   const button=e.target.closest('[data-review]');if(!button||posting)return;
   if(!button.dataset.confirm){
    for(const other of root.querySelectorAll('[data-confirm]')){other.textContent=other.dataset.confirm;delete other.dataset.confirm}
