@@ -26,6 +26,81 @@ function initAccount(){
   if(!r.ok)throw Error(String(r.status));
   return r.json()
  }
+ const security=document.createElement('section');
+ security.id='security21';security.hidden=true;
+ $('accountNote').after(security);
+ const guard=document.createElement('label');
+ guard.hidden=true;guard.innerHTML='<span>Authenticator code to save changes</span><input id="guard21" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">';
+ $('registerBtn').before(guard);
+ Object.assign(ui,{
+  'Profile protection':'प्रोफ़ाइल सुरक्षा','Authenticator code to save changes':'बदलाव सेव करने के लिए ऑथेंटिकेटर कोड',
+  'Set up authenticator':'ऑथेंटिकेटर जोड़ें','Authenticator active':'ऑथेंटिकेटर चालू है',
+  'Use a mobile authenticator for profile changes. No SMS.':'प्रोफ़ाइल बदलने के लिए मोबाइल ऑथेंटिकेटर का उपयोग करें। SMS नहीं भेजा जाएगा।',
+  'This checks access to your authenticator only. Phone number and legal identity are unverified.':'यह सिर्फ़ ऑथेंटिकेटर तक पहुँच जाँचता है। फ़ोन नंबर और कानूनी पहचान सत्यापित नहीं हैं।',
+  'Register a profile first.':'पहले प्रोफ़ाइल रजिस्टर करें।','Setup unavailable':'सेटअप उपलब्ध नहीं है',
+  'Remove authenticator':'ऑथेंटिकेटर हटाएँ','Lost your device?':'फ़ोन खो गया?',
+  'Recovery code':'रिकवरी कोड','Disable with recovery code':'रिकवरी कोड से बंद करें',
+  '6-digit code':'6 अंकों का कोड','Confirm setup':'सेटअप की पुष्टि करें',
+  'Cancel':'रद्द करें','I saved my recovery code privately.':'मैंने रिकवरी कोड सुरक्षित रख लिया है।',
+  'In your authenticator app, add a time-based account named AREI with this setup key. Confirm within 10 minutes.':'ऑथेंटिकेटर ऐप में इस कुंजी से AREI नाम का टाइम-आधारित खाता जोड़ें। 10 मिनट में पुष्टि करें।',
+  'Keep both codes secret. Save the recovery code offline before continuing. It appears only once.':'दोनों कोड गुप्त रखें। आगे बढ़ने से पहले रिकवरी कोड ऑफलाइन सुरक्षित रखें। यह सिर्फ़ एक बार दिखेगा।',
+  'This removes OTP protection from profile edits.':'इससे प्रोफ़ाइल बदलने पर OTP सुरक्षा हट जाएगी।',
+  'Use the next code after setup. Each code works once.':'सेटअप के बाद अगला कोड इस्तेमाल करें। हर कोड सिर्फ़ एक बार चलेगा।'
+ });
+ const issue21=code=>({
+  '409':hindi?'खाता फिर खोलें।':'Reopen your account and retry.',
+  '410':hindi?'समय समाप्त। नया सेटअप शुरू करें।':'Setup expired. Start again.',
+  '422':hindi?'कोड गलत या इस्तेमाल हो चुका है। नया कोड डालें।':'Invalid or used code. Try a fresh code.',
+  '429':hindi?'सेटअप के लिए 1 मिनट या बार-बार गलती के बाद 5 मिनट रुकें।':'Wait 1 minute between setups or 5 minutes after repeated failed attempts.'
+ }[code]||(hindi?'फिर प्रयास करें।':'Unable to update. Retry later.'));
+ let securityTicket=0;
+ function display21(a){
+  securityTicket++;
+  security.hidden=false;
+  guard.hidden=!a.otpEnabled;
+  $('guard21').required=a.otpEnabled;
+  $('guard21').value='';
+  security.innerHTML=`<h3>Profile protection</h3><p>${a.masked?esc(a.masked)+' · ':''}<span>${a.otpEnabled?'Authenticator active':!a.profile?'Register a profile first.':a.otpReady?'Use a mobile authenticator for profile changes. No SMS.':'Setup unavailable'}</span></p>
+   <div id="actions21"></div><p id="notice21" role="status"></p>
+   <small>This checks access to your authenticator only. Phone number and legal identity are unverified.</small>`;
+  const actions=$('actions21');
+  const digits='<label><span>6-digit code</span><input name="code" type="text" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>';
+  if(a.otpEnabled){
+   actions.innerHTML=`<p>Use the next code after setup. Each code works once.</p>
+   <details><summary>Remove authenticator</summary><p>This removes OTP protection from profile edits.</p>
+   <form data-security="disable">${digits}<button class="outline">Remove authenticator</button></form></details>
+   <details><summary>Lost your device?</summary><p>This removes OTP protection from profile edits.</p>
+   <form data-security="recover"><label><span>Recovery code</span><input required type="password" autocomplete="off" name="code" minlength="24" maxlength="24"></label>
+   <button class="outline">Disable with recovery code</button></form></details>`
+  }else if(a.profile&&a.otpReady)actions.innerHTML='<button type="button" class="outline" id="start21">Set up authenticator</button>';
+  async function update(op,code){
+   if(security.inert||form.inert)return;
+   const ticket=++securityTicket;
+   security.inert=form.inert=true;$('notice21').textContent='…';
+   try{
+    const result=await request('account',{method:'POST',headers:{'X-AREI-Profile':'1','Content-Type':'application/json'},body:JSON.stringify({op,code})});
+    if(ticket!==securityTicket||!modal.open)return;
+    if(op==='start'){
+     actions.innerHTML=`<p>In your authenticator app, add a time-based account named AREI with this setup key. Confirm within 10 minutes.</p>
+      <code id="secret21" translate="no"></code><b>Recovery code</b><code id="recovery21" translate="no"></code>
+      <p>Keep both codes secret. Save the recovery code offline before continuing. It appears only once.</p>
+      <form data-security="confirm"><label class="consent21"><input required type="checkbox"><span>I saved my recovery code privately.</span></label>
+      ${digits}<button class="solid">Confirm setup</button> <button class="outline" type="button" id="cancel21">Cancel</button></form>`;
+     $('secret21').textContent=result.key;$('recovery21').textContent=result.recovery;
+     $('notice21').textContent='';$('cancel21').onclick=()=>{form.inert=false;display21(a)};
+     actions.scrollIntoView({block:'nearest'})
+    }else{
+     security.replaceChildren();security.hidden=true;
+     await loadAccount()
+    }
+   }catch(e){if(ticket===securityTicket&&$('notice21'))$('notice21').textContent=issue21(e.message)}
+   finally{if(ticket===securityTicket){security.inert=false;form.inert=!!$('secret21')}}
+  }
+  security.inert=false;
+  if($('start21'))$('start21').onclick=()=>update('start');
+  actions.onsubmit=e=>{e.preventDefault();const f=e.target;const code=f.elements.code.value;f.elements.code.value='';update(f.dataset.security,code)}
+ }
+ modal.addEventListener('close',()=>{securityTicket++;security.hidden=true;security.replaceChildren();$('guard21').value='';security.inert=form.inert=false});
  async function loadAccount(values){
   const ticket=++seq;
   if(local){
@@ -36,6 +111,7 @@ function initAccount(){
   try{
    const a=await request('account',values?{method:'POST',headers:{'X-AREI-Profile':'1','Content-Type':'application/json'},body:JSON.stringify(values)}:{});
    if(ticket!==seq)return;
+   if(modal.open)display21(a);
    $('adminBtn').hidden=a.role!=='Admin';
    $('accountBtn').textContent=a.profile?'Account':'Register';
    $('accountState').innerHTML='<span>Signed in with ChatGPT</span> · <b>'+esc(a.role)+'</b>';
@@ -47,6 +123,7 @@ function initAccount(){
    return a
   }catch(e){
    if(ticket!==seq)return;
+   if(values&&['409','422','429'].includes(e.message)){$('guard21').value='';$('accountNote').textContent=issue21(e.message);return}
    if(values&&e.message==='400'){$('accountNote').textContent='Use 2–40 letters, spaces or numbers.';return}
    $('adminBtn').hidden=true;$('accountBtn').textContent='Login';
    $('accountState').textContent=e.message==='401'?'Sign in to register your AREI profile.':'Unable to load account. Reopen to retry.';
@@ -59,7 +136,7 @@ function initAccount(){
   if(selling&&a&&modal.open)$('interest').value='Sell'
  };
  $('closeAccount').onclick=()=>modal.close();
- form.onsubmit=e=>{e.preventDefault();if(!form.inert)loadAccount({nickname:$('nickname').value.trim(),interest:$('interest').value})};
+ form.onsubmit=e=>{e.preventDefault();if(!form.inert)loadAccount({nickname:$('nickname').value.trim(),interest:$('interest').value,code:$('guard21').value})};
  const action=(type,id,yes,no)=>[yes,no].map((pair,i)=>`<button class="${i?'outline':'solid'}" data-review="${type}" data-id="${id}" data-op="${pair[0]}">${pair[1]}</button>`).join('');
  const group=(name,items)=>`<section class="panel reviewGroup"><h2>${name}</h2>${items.join('')||'<p>No pending reviews</p>'}</section>`;
  let revision=0;
