@@ -3,9 +3,13 @@ const privacy={'Cache-Control':'private, no-store','X-Content-Type-Options':'nos
 const send=(data,status=200)=>Response.json(data,{status,headers:privacy});
 const fail=(status=409)=>send({error:status},status);
 // Compare to the current property, so editing, pausing or deleting it hides the card.
+const date29="COALESCE(l.renewed_on,json_extract(l.snapshot,'$.date'))";
+const today29="date('now','+330 minutes')";
+const end29="date("+date29+",'+29 days')";
+const window29="("+end29+" BETWEEN "+today29+" AND date("+today29+",'+6 days'))";
 const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes') j
   WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active'
-  AND date(json_extract(j.value,'$.date')) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes')
+  AND date(${date29}) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes')
   AND NOT EXISTS (SELECT 1 FROM sale_reports sr WHERE sr.listing=l.id)
   AND NOT EXISTS (SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status<>'Broker'))`;
 // Check within the UPDATE so simultaneous confirmations cannot reserve the same time.
@@ -213,9 +217,11 @@ export async function board(req,env){
      (SELECT count(*) FROM home_media m WHERE m.listing=l.id AND m.approved=1) AS mediaCount,
      CASE WHEN l.principal=? THEN (SELECT count(*) FROM home_media m WHERE m.listing=l.id AND m.approved=0) ELSE 0 END AS mediaPending,
      direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
+     renewed_on,${end29} AS validThrough,${window29} AS dueSoon,
+     EXISTS(SELECT 1 FROM interests WHERE listing=l.id AND reported_price IS NOT NULL) AS pending29,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
-     ORDER BY created_at DESC,id LIMIT 250`,actor,actor,actor,actor,actor,actor,actor,+admin).all();
+     ORDER BY (mine OR represented) DESC,created_at DESC,id LIMIT 250`,actor,actor,actor,actor,actor,actor,actor,+admin).all();
   if(req.method==='GET'){
    if(id&&['gallery','media'].includes(op))return await gallery();
    if(id&&op==='thread'){
@@ -253,6 +259,7 @@ export async function board(req,env){
     FROM sale_reports WHERE seller=? AND representation='Broker'`,actor,actor,actor).first():undefined;
    const cards=rows.results.map(({snapshot,broker,home,...r})=>{
     const h=JSON.parse(snapshot);
+    if(!r.mine&&!r.represented)delete r.pending29;
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
    const messages=await sql(`SELECT i.id,i.listing,
@@ -391,6 +398,14 @@ export async function board(req,env){
      WHERE i.id=? AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}
      AND (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))>=?)`,
     actor,n,actor,n,id,id,actor,actor,actor,n))
+  }
+  if(op==='renew'){
+   // Only the owner can extend an unchanged active listing, once in its last seven IST days.
+   return await updated(sql(`UPDATE listings AS l SET renewed_on=${today29}
+    WHERE id=? AND status='Approved' AND ${current} AND ${window29}
+    AND ((representation='Owner' AND broker=?) OR
+         (representation='Broker' AND principal=? AND consent_at IS NOT NULL))
+    AND NOT EXISTS(SELECT 1 FROM interests WHERE listing=l.id AND reported_price IS NOT NULL)`,id,actor,actor))
   }
   if(op==='authorize'){
    return await updated(sql(`UPDATE listings AS l SET status='Approved',consent_at=CURRENT_TIMESTAMP
