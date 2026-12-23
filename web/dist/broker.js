@@ -244,6 +244,47 @@ function initDesk(){
    (!w.max||c.price<=Math.round(Number(w.max)*100000))&&(!w.beds||c.beds==w.beds)&&
    (!w.kind||c.kind===w.kind)&&(!w.side||c.representation===w.side)&&(!w.area||+c.area>=+w.area)&&(!w.min||c.price>=Math.round(+w.min*100000));
  let lastAccount='';
+ function wallet23(data){
+  const p=data.paymentSummary,t=wording23;
+  if(!data.canList&&!p.count&&!p.completed&&!p.brokerage&&!data.attempts.length)return '';
+  return `<section id="wallet23" class="pay23"><h3>${t('My fees · Test mode','मेरे शुल्क · टेस्ट मोड')}</h3>
+   <div class="stats18">${[[t('Estimated brokerage','अनुमानित ब्रोकरेज'),p.brokerage],[t('Pending AREI fees','बाकी AREI शुल्क'),p.pending],[t('Completed tests','सफल टेस्ट'),p.completed],[t('Actual transfers','असली ट्रांसफ़र'),0]].map(([k,v])=>'<div><small>'+k+'</small><b>'+inr14(v)+'</b></div>').join('')}</div>
+   ${p.count?`<button class="outline" data-alert="history">${t('Review pending test fees','बाकी टेस्ट शुल्क देखें')} · ${p.count}</button>`:''}
+   ${data.attempts.length?`<details><summary>${t('Recent simulator attempts','हाल के भुगतान टेस्ट')}</summary>${data.attempts.map(x=>`<article>#${esc(x.listing.slice(0,8))} · ${esc(x.outcome)} · ${inr14(x.fee_paise)}<br><small>${ist(x.created.replace(' ','T')+'Z')}</small></article>`).join('')}</details>`:''}
+   <small>${t('No payments or payouts. These amounts are for testing only.','कोई लेनदेन नहीं। ये रकम सिर्फ़ टेस्ट के लिए हैं।')}</small></section>`
+ }
+ function payment23(d,data){
+  const t=wording23;
+  if(!d.selling||!d.fee_paise)return '';
+  if(d.test_paid_at)return `<div class="pay23"><small>${d.receipt?'AREI simulator':'Gateway test'} · ${ist(d.test_paid_at.replace(' ','T')+'Z')}</small>
+   <button type="button" class="outline" data-slip23="${d.listing}">${t('Download test receipt','टेस्ट रसीद डाउनलोड करें')}</button></div>`;
+  if(data.testEnabled)return d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:'';
+  return `<details class="pay23" data-checkout23="${d.listing}"><summary>${t('Pending · Open test checkout','बाकी · टेस्ट भुगतान खोलें')} · ${inr14(d.fee_paise)}</summary>
+   <p>${t('Simulator only. No bank details needed. A successful test closes this test fee.','सिर्फ़ टेस्ट। बैंक विवरण नहीं चाहिए। सफल टेस्ट के बाद यह शुल्क बंद होगा।')}</p>
+   <div class="actions23">${options23()}</div><p role="status"></p></details>`
+ }
+ function connect23(data){
+  const t=wording23;
+  for(const b of content.querySelectorAll('[data-slip23]'))b.onclick=()=>slip23(data.sales.find(x=>x.listing===b.dataset.slip23));
+  for(const node of content.querySelectorAll('[data-checkout23]')){
+   const d=data.sales.find(x=>x.listing===node.dataset.checkout23);
+   node.onclick=async e=>{
+    const outcome=e.target.dataset.result23;if(!outcome||busy)return;
+    const status=node.querySelector('[role=status]');
+    busy=true;boardPanel.inert=true;
+    try{
+     const res=await fetch('/api/board?op=simulate&id='+d.listing,{method:'POST',headers:{'X-AREI-Board':'1','Content-Type':'application/json'},body:JSON.stringify({outcome,fee:d.fee_paise})});
+     if(!res.ok)throw Error();
+     await refreshBoard();
+     notice5.textContent=outcome==='Success'?t('Test successful. Receipt available in sale history.','टेस्ट सफल। रसीद बिक्री इतिहास में है।'):t('Attempt recorded. Test fee still pending.','प्रयास दर्ज हुआ। टेस्ट शुल्क अभी बाकी है।');
+     const target=content.querySelector('[data-checkout23="'+d.listing+'"]');
+     if(target){target.open=true;target.querySelector('[role=status]').textContent=notice5.textContent}
+     (target||content.querySelector('[data-slip23="'+d.listing+'"]'))?.scrollIntoView({block:'center'})
+    }catch{status.textContent=t('Could not record the test. Refresh before retrying.','टेस्ट दर्ज नहीं हुआ। रिफ्रेश करें।')}
+    finally{busy=false;boardPanel.inert=false}
+   }
+  }
+ }
  function performance18(data){
   if(!data.performance||!['Broker','Admin'].includes(data.role))return '';
   const live=data.cards.filter(c=>c.mine&&c.representation==='Broker'&&c.fresh&&c.status==='Approved');
@@ -836,12 +877,12 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${performance18(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
+   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${performance18(data)}${wallet23(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
     ${role15(d)}${review17(d)}${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
-    ${data.testEnabled&&!d.test_paid_at&&d.fee_paise>=100?`<button class="outline" data-testlink="${d.listing}">Open or check test payment</button><p role="status"></p>`:''}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
+    ${payment23(d,data)}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
    <section id="inbox12"></section><div id="membership"></div>${data.role==='Seller'||data.admin?`<section class="guide13">
    <h3>${hindi?'ब्रोकर को अनुमति दें':'Owner approvals'}</h3>
    <p>${hindi?'कोड सिर्फ अपने ब्रोकर को दें। यह 24 घंटे मान्य है। अनुरोध देखने के लिए रिफ्रेश करें। कीमत, फोटो और ब्रोकरेज जाँचकर ही मंज़ूरी दें।':'Share your 24-hour code only with your broker. Refresh for requests. Check the agency, price, photo and brokerage before approving publication to members.'}</p>
@@ -883,7 +924,7 @@ function initDesk(){
     }catch{note.textContent='Test payment unavailable. No real charge.'}
     finally{btn.disabled=false}
    };
-   roles(data);inbox(data);searchBoard(data);connect22();
+   roles(data);inbox(data);searchBoard(data);connect22();connect23(data);
    window.dispatchEvent(new CustomEvent('arei-cards',{detail:data.cards}));
    notice5.textContent='';
    if(homes.length){
