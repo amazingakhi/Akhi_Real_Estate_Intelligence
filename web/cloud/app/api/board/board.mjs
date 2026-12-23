@@ -14,9 +14,23 @@ const allowed=['Check availability','Request a visit','Ask about price'];
 const responses=['Available','Unavailable','Visit possible','Price negotiable','Fixed price'];
 // Only test credentials are accepted. No buyer/seller contact details go to the gateway.
 const testEnabled=env=>/^rzp_test_[a-zA-Z0-9]+$/.test(env.AREI_TEST_KEY_ID||'')&&!!env.AREI_TEST_KEY_SECRET;
+async function simulate23(req,env,sql,actor,id){
+ if(testEnabled(env))return fail(409);
+ const payload=await req.json().catch(()=>null);
+ if(!['Success','Failed','Cancelled'].includes(payload?.outcome)||!Number.isSafeInteger(payload?.fee)||payload.fee<=0)return fail(400);
+ const result=await sql(`INSERT OR IGNORE INTO test_checkouts(reference,listing,outcome)
+  SELECT ?,listing,? FROM sale_reports s WHERE s.listing=? AND seller=? AND fee_paise=?
+  AND test_paid_at IS NULL AND NOT EXISTS(SELECT 1 FROM test_checkouts t WHERE t.listing=s.listing AND outcome='Success')
+  AND (?='Success' OR (SELECT count(*) FROM test_checkouts t WHERE t.listing=s.listing AND t.created>datetime('now','-1 hour'))<10)`,
+  crypto.randomUUID(),payload.outcome,id,actor,payload.fee,payload.outcome).run();
+ return result.meta.changes?send({status:payload.outcome}):fail(409)
+}
+const report23=`(SELECT s.*,t.created AS simulated_at,t.reference AS receipt
+ FROM sale_reports s LEFT JOIN test_checkouts t ON t.listing=s.listing AND t.outcome='Success')`;
+const paid23='coalesce(test_paid_at,simulated_at)';
 async function testPayment(env,sql,actor,id){
  if(!testEnabled(env))return fail(503);
- const sale=await sql('SELECT fee_paise,test_paid_at FROM sale_reports WHERE listing=? AND seller=?',id,actor).first();
+ const sale=await sql(`SELECT fee_paise,test_paid_at FROM ${report23} WHERE listing=? AND seller=? AND simulated_at IS NULL`,id,actor).first();
  if(!sale?.fee_paise||sale.fee_paise<100)return fail(409);
  if(sale.test_paid_at)return send({status:'paid'});
  const endpoint='https://api.razorpay.com/v1/payment_links/';
@@ -239,12 +253,29 @@ export async function board(req,env){
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
-   const sales=await sql('SELECT (SELECT r.stars FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS stars,(SELECT r.feedback FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS feedback,listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at,seller=? AS selling FROM sale_reports WHERE seller=? OR buyer=? ORDER BY recorded DESC LIMIT 50',actor,actor,actor).all();
+   const sales=await sql(`SELECT (SELECT r.stars FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS stars,(SELECT r.feedback FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS feedback,listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,CASE WHEN seller=? THEN ${paid23} END AS test_paid_at,
+    CASE WHEN seller=? THEN receipt END AS receipt,seller=? AS selling FROM ${report23} AS sale_reports
+    WHERE seller=? OR buyer=? ORDER BY (seller=? AND fee_paise>0 AND ${paid23} IS NULL) DESC, recorded DESC LIMIT 50`,actor,actor,actor,actor,actor,actor).all();
    const policy=await sql('SELECT bps,revision FROM commission_policy WHERE id=?',1).first()||{bps:50,revision:0};
-   const ledger=admin?(await sql('SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,test_paid_at FROM sale_reports ORDER BY recorded DESC,listing LIMIT ?',100).all()).results:undefined;
+   const ledger=admin?(await sql(`SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,${paid23} AS test_paid_at,receipt FROM ${report23} ORDER BY recorded DESC,listing LIMIT ?`,100).all()).results:undefined;
    const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,COALESCE(SUM(brokerage_paise),0) AS brokerage,
-    COALESCE(SUM(CASE WHEN test_paid_at IS NOT NULL THEN fee_paise ELSE 0 END),0) AS simulated
-    FROM sale_reports WHERE ?=1`,+admin).first():undefined;
+    COALESCE(SUM(CASE WHEN ${paid23} IS NOT NULL THEN fee_paise ELSE 0 END),0) AS simulated,
+    COALESCE(SUM(CASE WHEN simulated_at IS NOT NULL THEN fee_paise ELSE 0 END),0) AS local,
+    COUNT(CASE WHEN fee_paise>0 AND ${paid23} IS NULL THEN 1 END) AS pending
+    FROM ${report23} WHERE ?=1`,+admin).first():undefined;
+   const paymentSummary=await sql(`SELECT
+    coalesce(sum(CASE WHEN ${paid23} IS NULL THEN fee_paise ELSE 0 END),0) AS pending,
+    count(CASE WHEN fee_paise>0 AND ${paid23} IS NULL THEN 1 END) AS count,
+    coalesce(sum(CASE WHEN ${paid23} IS NOT NULL THEN fee_paise ELSE 0 END),0) AS completed,
+    coalesce(sum(CASE WHEN representation='Broker' THEN brokerage_paise ELSE 0 END),0) AS brokerage
+    FROM ${report23} WHERE seller=?`,actor).first();
+   const attempts=(await sql(`SELECT t.listing,t.reference,t.created,t.outcome,s.fee_paise
+    FROM test_checkouts t JOIN sale_reports s ON s.listing=t.listing
+    WHERE s.seller=? ORDER BY t.seq DESC LIMIT 20`,actor).all()).results;
+   const months=admin?(await sql(`SELECT strftime('%Y-%m',recorded,'+330 minutes') AS month,
+    count(*) AS deals,coalesce(sum(fee_paise),0) AS fees,
+    coalesce(sum(CASE WHEN ${paid23} IS NOT NULL THEN fee_paise ELSE 0 END),0) AS completed
+    FROM ${report23} GROUP BY month ORDER BY month DESC LIMIT ?`,6).all()).results:undefined;
    const totals=admin?await sql('SELECT COUNT(*) AS deals,COALESCE(SUM(price),0) AS volume FROM sale_reports WHERE ?=1',+admin).first():undefined;
    const activity=admin?await sql(`SELECT
     (SELECT COUNT(*) FROM listings l WHERE l.status='Approved' AND ${current}) AS active,
@@ -254,7 +285,7 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({paymentSummary,attempts,months,proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
@@ -354,6 +385,7 @@ export async function board(req,env){
   if(op==='refuse'||op==='revoke'){
    return await updated(sql("UPDATE listings SET status='Declined' WHERE id=? AND principal=? AND status=? AND NOT EXISTS(SELECT 1 FROM sale_reports WHERE listing=?)",id,actor,op==='refuse'?'Pending':'Approved',id))
   }
+  if(op==='simulate')return await simulate23(req,env,sql,actor,id);
   if(op==='testPayment')return await testPayment(env,sql,actor,id);
   if(op==='hide'){
    if(!admin)return fail(403);
