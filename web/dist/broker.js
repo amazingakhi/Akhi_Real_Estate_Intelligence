@@ -523,6 +523,12 @@ function initDesk(){
    const log=$('chatLog');
    if(log.dataset.count===String(entries.length)&&!item.unread)return;
    log.dataset.count=entries.length;
+   const box=$('quote26'),event=entries.filter(x=>x.offer_event).at(-1)?.offer_event||'';
+   box.hidden=!!item.reported_price||entries.length>=100;
+   if(!box.hidden&&box.dataset.event!==event){
+    box.dataset.event=event;
+    quote26(box,!!item.outgoing,event?JSON.parse(event):null,data=>post13('offer',data))
+   }
    log.innerHTML=entries.map(x=>`<article class="${!!x.buyer_side===!!item.outgoing?'mine13':''}"><small><b>${x.buyer_side?'Buyer':item.representation==='Broker'?'Broker':'Seller'}</b> · ${ist(x.posted.replace(' ','T')+'Z')}</small><div translate="no">${esc(x.body)}</div></article>`).join('')||'<p>No messages yet.</p>';
    log.scrollTop=log.scrollHeight;
    const received=entries.filter(x=>!!x.buyer_side!==!!item.outgoing).length;
@@ -546,9 +552,13 @@ function initDesk(){
    const res=await fetch('/api/board?op='+op+'&id='+item.id,{method:'POST',headers:{'Content-Type':'application/json','X-AREI-Board':'1'},body:JSON.stringify(data)});
    if(!res.ok)throw Error();
    if(item!==activeChat)return;
-   if(op==='chat'){$('message13').value='';$('chatNote').textContent='';await readChat()}
+   if(op==='offer'){$('chatNote').textContent='';await readChat()}
+   else if(op==='chat'){$('message13').value='';$('chatNote').textContent='';await readChat()}
    else{chat.close();await refreshBoard();if(op==='confirmSale')$('history13')?.scrollIntoView({block:'center'})}
-  }catch{if(chat.open)$('chatNote').textContent='Could not save. Check the listing and refresh before retrying.'}
+  }catch{if(chat.open&&item===activeChat){
+   $('chatNote').textContent=wording23('Could not save. Check the latest reply before retrying.','सेव नहीं हुआ। फिर कोशिश करने से पहले नया जवाब देखें।');
+   if(op==='offer')await readChat()
+  }}
   finally{writing=false;chat.inert=false}
  }
  function role15(c,price=c.price){
@@ -558,6 +568,52 @@ function initDesk(){
   const fee=c.brokerage_paise??Math.round(price*c.brokerage_bps/100);
   return '<p class="role15">'+(hindi?'ब्रोकर · अनुमानित ब्रोकरेज ':'Broker · Estimated brokerage ')+c.brokerage_bps/100+'% · '+inr14(fee)+' · '+payer+(hindi?' के हिस्से':' side')+'</p>'
  }
+ function quote26(host,buyer,last,send,suggested){
+  const t=wording23,pending=last&&['open','counter'].includes(last.action);
+  const own=pending&&!!last.buying===buyer;
+  const names={open:t('Offer','प्रस्ताव'),counter:t('Counteroffer','जवाबी प्रस्ताव'),agree:t('Price agreed in principle','कीमत पर शुरुआती सहमति'),decline:t('Offer declined','प्रस्ताव अस्वीकार'),withdraw:t('Offer withdrawn','प्रस्ताव वापस लिया')};
+  const btn=(action,label)=>'<button class="outline" type="button" data-answer26="'+action+'">'+label+'</button>';
+  const previous=last?.id||'';
+  host.innerHTML='<strong>'+t('Price discussion','कीमत पर बातचीत')+'</strong>'+
+   (last?'<p>'+names[last.action]+' · ₹'+fmt(last.price)+'</p>':'')+
+   '<small>'+t('For discussion only. No sale, reservation, fee or payment.','सिर्फ़ बातचीत। बिक्री, बुकिंग या भुगतान नहीं होगा।')+'</small>';
+  if(own)host.innerHTML+='<p>'+t('Waiting for a reply','जवाब का इंतज़ार')+'</p>'+btn('withdraw',t('Withdraw offer','प्रस्ताव वापस लें'));
+  else if(pending||buyer){
+   const action=pending?'counter':'open';
+   host.innerHTML+='<form><label>'+t('Your price (₹)','आपकी कीमत (₹)')+'<input type="number" min="1000" max="1000000000000" step="1" required value="'+(suggested||'')+'"></label><button class="solid">'+(pending?t('Send counteroffer','जवाबी प्रस्ताव भेजें'):t('Send offer','प्रस्ताव भेजें'))+'</button></form>'+
+    (pending?btn('agree',t('Agree on price','कीमत पर सहमत'))+btn('decline',t('Decline','अस्वीकार करें')):'');
+   const form=host.querySelector('form'),input=form.querySelector('input');
+   input.oninput=()=>input.setCustomValidity('');
+   form.onsubmit=e=>{
+    e.preventDefault();const price=input.valueAsNumber;
+    if(pending&&price===last.price){input.setCustomValidity(t('Enter a different price or agree below.','दूसरी कीमत डालें या नीचे सहमति दें।'));input.reportValidity();return}
+    send({price,action,previous})
+   }
+  }else host.innerHTML+='<p>'+t('The buyer can start a new offer.','खरीदार नया प्रस्ताव भेज सकता है।')+'</p>';
+  for(const button of host.querySelectorAll('[data-answer26]'))button.onclick=()=>send({previous,action:button.dataset.answer26,price:last.price})
+ }
+ function practice26(){
+  const demo=document.createElement('details');
+  demo.className='budget25';
+  Object.assign(ui,{'Practice a price negotiation':'कीमत पर बातचीत का अभ्यास','Example only · Asking price ₹80 lakh · No messages sent':'सिर्फ़ उदाहरण · माँगी कीमत ₹80 लाख · कोई संदेश नहीं जाएगा','Restart demo':'फिर से शुरू करें','Your turn as buyer':'अब आप खरीदार हैं','Your turn as seller':'अब आप विक्रेता हैं'});
+  demo.innerHTML='<summary>Practice a price negotiation</summary><p>Example only · Asking price ₹80 lakh · No messages sent</p><ol></ol><h3></h3><section class="quote26"></section><button class="outline" type="button">Restart demo</button>';
+  $('reply').after(demo);
+  const log=demo.querySelector('ol'),box=demo.querySelector('section');
+  function turn(buyer,last){
+   demo.querySelector('h3').textContent=buyer?'Your turn as buyer':'Your turn as seller';
+   quote26(box,buyer,last,data=>{
+    const line=document.createElement('li');
+    const label={open:'Offer',counter:'Counteroffer',withdraw:'Withdrawn',agree:'Agreed in principle',decline:'Declined'};
+    const hi={open:'प्रस्ताव',counter:'जवाबी प्रस्ताव',withdraw:'वापस लिया',agree:'शुरुआती सहमति',decline:'अस्वीकार'};
+    line.textContent=(buyer?wording23('Buyer','खरीदार'):wording23('Seller','विक्रेता'))+' · '+wording23(label[data.action],hi[data.action])+' · ₹'+fmt(data.price);
+    log.append(line);
+    turn(['open','counter'].includes(data.action)?!buyer:true,{...data,buying:buyer,id:String(log.children.length)})
+   },!last?7500000:last.action==='open'&&last.price!==7800000?7800000:null)
+  }
+  demo.querySelector(':scope > button').onclick=()=>{log.replaceChildren();turn(true,null)};
+  turn(true,null)
+ }
+ practice26();
  function openChat(m){
   activeChat=m;
   const amount=m.reported_price;
@@ -567,7 +623,7 @@ function initDesk(){
    <p>${hindi?'पासवर्ड, OTP, पहचान पत्र या बैंक विवरण न भेजें।':'Keep passwords, OTPs, ID documents and bank details out of chat.'}</p>
    <div id="chatLog" role="log" aria-live="polite"></div>
    <form id="msgForm"><label><span>Your message</span><input id="message13" required maxlength="400" autocomplete="off"></label><button class="solid">Send message</button></form>
-   <p role="status" id="chatNote"></p>
+   <p role="status" id="chatNote"></p><section class="quote26" id="quote26" hidden></section>
    <details><summary>Report completed sale</summary>
    <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
    <div id="estimate15"></div><p id="saleFee14" role="status"></p>
