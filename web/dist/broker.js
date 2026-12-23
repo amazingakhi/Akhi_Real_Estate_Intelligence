@@ -511,7 +511,7 @@ function initDesk(){
   }
   return slots
  }
- function picker30(m,busyTimes){
+ function picker30(m,busyTimes,moving=false){
   const now=Date.now(),t=wording23,end=cutoff30(m);
   if(!(end>now))return '<small>'+t('No time left for a full visit. Ask the owner to renew.','पूरी विज़िट का समय नहीं बचा। मालिक से नवीनीकरण के लिए कहें।')+'</small>';
   const choices=suggestions30(m,busyTimes,now);
@@ -519,13 +519,27 @@ function initDesk(){
   return '<div class="pick30"><small>'+t('Last start','अंतिम समय')+' · '+ist(end)+'</small>'+
    (buttons?'<small>'+t('Suggested times (IST) · Select to fill','सुझाए समय (IST) · भरने के लिए चुनें')+'</small><div>'+buttons+'</div>':'')+
    '<label><span>Visit time (IST)</span><input type="datetime-local" min="'+local30(now+60000)+'" max="'+local30(end)+'" required></label>'+
-   action('propose',m.id,'Suggest visit')+'</div>'
+   (moving?action('moveVisit',m.id,t('Send time request','समय का अनुरोध भेजें')):action('propose',m.id,'Suggest visit'))+'</div>'
+ }
+ const movePending31=m=>liveVisit(m)&&m.visit_state==='Confirmed'&&m.move&&Date.parse(m.move.time)>Date.now();
+ const moveReply31=m=>!!movePending31(m)&&!m.move.mine;
+ function movePanel31(m,busyTimes){
+  const t=wording23;
+  if(!movePending31(m))return '<details class="move31"><summary>'+t('Request a new time','नया समय सुझाएँ')+'</summary><p>'+
+   t('The current booking stays confirmed until the other person accepts.','दूसरे पक्ष की सहमति तक पुराना समय तय रहेगा।')+'</p>'+
+   picker30(m,busyTimes,true)+'</details>';
+  const buttons=m.move.mine?action('withdrawMove',m.id,t('Withdraw request','अनुरोध वापस लें')):
+   action('acceptMove',m.id,t('Accept new time','नया समय स्वीकारें'))+action('declineMove',m.id,t('Keep original time','पुराना समय रखें'));
+  return '<section class="move31" data-key31="'+esc(m.move.key)+'"><strong>'+
+   (m.move.mine?t('Waiting for a reply','जवाब का इंतज़ार'):t('New time requested','नए समय का अनुरोध'))+
+   '</strong><p>'+t('Proposed','प्रस्तावित')+' · '+ist(m.move.time)+'</p><small>'+
+   t('Still confirmed','अभी तय है')+' · '+ist(m.visit_at)+'</small><div class="tools">'+buttons+'</div></section>'
  }
  const open28=m=>!m.reported_price&&['open','counter'].includes(m.offer?.action);
  const respond28=m=>open28(m)&&!m.offer.mine;
  const visit28=m=>liveVisit(m)&&m.visit_state==='Proposed'&&!!m.outgoing;
  const agreed28=m=>!m.reported_price&&m.offer?.action==='agree';
- const todo=m=>m.reported_price?!!m.outgoing:respond28(m)||visit28(m)||
+ const todo=m=>moveReply31(m)?true:m.reported_price?!!m.outgoing:respond28(m)||visit28(m)||
   (!m.outgoing&&!liveVisit(m)&&((!m.offer&&m.answer==='Waiting')||(m.purpose==='Request a visit'&&m.answer==='Visit possible'&&!m.visit_at)));
  function stage28(m){
   const t=wording23;
@@ -541,6 +555,7 @@ function initDesk(){
   ['reply28','Offers to answer','प्रस्ताव का जवाब दें',respond28],
   ['waiting28','Awaiting reply','जवाब का इंतज़ार',m=>open28(m)&&m.offer.mine],
   ['agreement28','Price agreed','कीमत तय',agreed28],
+  ['move31','Time changes to review','समय बदलाव की समीक्षा',moveReply31],
   ['visit28','Check visit time','समय की पुष्टि करें',visit28],
   ['sale28','Sale reports','बिक्री की रिपोर्ट',m=>!!m.reported_price]
  ];
@@ -776,7 +791,7 @@ function initDesk(){
    ${m.unread?'<b class="score17" data-unread-for="'+m.id+'">'+m.unread+(hindi?' नए संदेश':' unread')+'</b>':''}
    <button class="solid" data-chat="${m.id}" data-listing="${m.listing}">Chat &amp; sale</button>
 
-   ${timed&&m.visit_state==='Confirmed'?export24(m):visit?'<small>'+wording23('30-minute visits · Only confirmed times are reserved.','30 मिनट की विज़िट · पुष्टि के बाद ही समय आरक्षित होगा।')+'</small>':''}
+   ${timed&&m.visit_state==='Confirmed'?movePanel31(m,busyTimes)+export24(m):visit?'<small>'+wording23('30-minute visits · Only confirmed times are reserved.','30 मिनट की विज़िट · पुष्टि के बाद ही समय आरक्षित होगा।')+'</small>':''}
    <div class="tools" data-time="${m.visit_at||''}">${controls}</div></article>`
  }
  function inbox(data){
@@ -1170,6 +1185,10 @@ function initDesk(){
     notice5.textContent=wording23('Renewal unavailable. Refresh and check the listing, expiry date and pending sale reports.','नवीनीकरण उपलब्ध नहीं है। रिफ्रेश करके तारीख और बिक्री रिपोर्ट देखें।');
     notice5.scrollIntoView({block:'center'});return
    }
+   if(!r.ok&&['moveVisit','acceptMove','declineMove','withdrawMove'].includes(op)){
+    notice5.textContent=wording23('Time not changed. Check for conflicts or expired requests and refresh the board.','समय नहीं बदला। टकराव या अनुरोध की अवधि जाँचें और बोर्ड रिफ्रेश करें।');
+    notice5.scrollIntoView({block:'center'});return
+   }
    if(r.status===409&&['propose','acceptVisit'].includes(op)){
     notice5.textContent=wording23('Check the listing expiry and your confirmed visits. Refresh before suggesting another time.','लिस्टिंग की अंतिम तारीख और तय विज़िट जाँचें। दूसरा समय देने से पहले रिफ्रेश करें।');
     notice5.scrollIntoView({block:'center'});return
@@ -1183,8 +1202,14 @@ function initDesk(){
    }
    if(!r.ok)throw Error();
    if(op==='ask'){view='sent';query12=''}
-   if(op==='acceptVisit'){view='upcoming';query12=''}
+   const moving31=['moveVisit','acceptMove','declineMove','withdrawMove'].includes(op);
+   if(op==='acceptVisit'||moving31){view='upcoming';query12=''}
    await refreshBoard();
+   if(moving31){
+    notice5.textContent=op==='acceptMove'?wording23('Time changed. Replace any old calendar entry with the new event.','समय बदल गया। कैलेंडर में पुरानी एंट्री हटाकर नई जोड़ें।'):
+     op==='moveVisit'?wording23('Request sent. Original visit still confirmed.','अनुरोध भेजा। पुराना समय अभी तय है।'):wording23('Original visit retained.','पुराना समय रखा गया।');
+    notice5.scrollIntoView({block:'center'})
+   }
    if(op==='renew'){
     notice5.textContent=wording23('Availability confirmed for 30 days including today.','आज सहित 30 दिनों के लिए उपलब्धता की पुष्टि हुई।');
     notice5.scrollIntoView({block:'center'})
@@ -1226,16 +1251,22 @@ function initDesk(){
    if(!fields.every(x=>x.reportValidity()))return;
    value=fields.map(x=>x.value).join(':')
   }
-  if(op==='propose'){
+  if(op==='propose'||op==='moveVisit'){
    const field=b.parentElement.querySelector('input');
    if(!field.reportValidity())return;
    const time=Date.parse(field.value+'+05:30');
    if(!Number.isFinite(time)||time<=Date.now()||time>Date.now()+30*86400000||field.value>field.max){
     notice5.textContent='Choose a future time within 30 days.';notice5.scrollIntoView({block:'center'});return
    }
-   value=new Date(time).toISOString()
+   value=new Date(time).toISOString();
+   if(op==='moveVisit'){
+    const old=b.closest('.thread12').querySelector('[data-time]').dataset.time;
+    if(value===old){field.setCustomValidity(wording23('Choose a different time.','दूसरा समय चुनें।'));field.reportValidity();field.setCustomValidity('');return}
+    value=old+'|'+value
+   }
   }
   if(['cancelVisit','acceptVisit','declineVisit'].includes(op))value=b.parentElement.dataset.time;
+  if(['acceptMove','declineMove','withdrawMove'].includes(op))value=b.closest('[data-key31]').dataset.key31;
   changeBoard(op,item,value)
  };
  $('refreshOffers').onclick=refreshBoard;
