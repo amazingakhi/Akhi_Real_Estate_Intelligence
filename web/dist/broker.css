@@ -279,3 +279,9 @@
  .quote26 button,.quote26 label{width:100%;flex-basis:100%}
  .quote26 button+button{margin:8px 0 0}
 }
+
+.break27{border:1px solid var(--edge);border-radius:14px;background:var(--surface);padding:14px;margin:12px 0;overflow-wrap:anywhere}
+.break27>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:10px 0;font-size:14px}
+.break27 strong,.break27 b{color:var(--accent)}
+#chat13 #sell13 .check27{display:flex;flex:1 0 100%;gap:10px;align-items:center;cursor:pointer;min-height:44px}
+#chat13 #review27{flex:none;width:20px;height:20px;min-height:20px;accent-color:#067161;margin:0}
