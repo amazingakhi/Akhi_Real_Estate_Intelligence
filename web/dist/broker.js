@@ -592,6 +592,31 @@ function initDesk(){
   };
   chat.showModal();readChat()
  }
+ function calendar24(m){
+  if(!m||!liveVisit(m)||m.visit_state!=='Confirmed')return;
+  const stamp=n=>new Date(n).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const start=Date.parse(m.visit_at);
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AREI//Visit//EN','BEGIN:VEVENT',
+   'UID:'+m.id+'-'+stamp(start)+'@arei.invalid','DTSTAMP:'+stamp(Date.now()),
+   'DTSTART:'+stamp(start),'DTEND:'+stamp(start+1800000),'CLASS:PRIVATE',
+   'SUMMARY:AREI property visit - '+m.city.replace(/[^a-zA-Z ]/g,'').slice(0,32),
+   'DESCRIPTION:Check AREI inbox for visit '+m.id.slice(0,8)+' before leaving.',
+   'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:AREI visit in one hour',
+   'END:VALARM','END:VEVENT','END:VCALENDAR',''];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+  a.download='AREI-visit-'+m.id.slice(0,8)+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+ function planner24(messages){
+  const visits=messages.filter(m=>liveVisit(m)&&m.visit_state==='Confirmed').sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
+  const m=visits[0];if(!m)return '';
+  return '<aside class="planner24"><strong>'+wording23('Next visit','अगली विज़िट')+' · '+title(m)+'</strong><p>'+ist(m.visit_at)+' · 30 min</p>'+
+   '<button class="outline" data-alert="upcoming">'+wording23('View upcoming','आने वाली विज़िट')+' ('+visits.length+')</button></aside>'
+ }
+ function export24(m){
+  return '<div class="planner24"><button class="outline" data-calendar24="'+m.id+'">'+wording23('Download calendar event','कैलेंडर फ़ाइल डाउनलोड करें')+'</button><small>'+
+   wording23('Import the .ics file for a 1-hour reminder if supported. Update your calendar manually if plans change.','एक घंटे पहले रिमाइंडर के लिए .ics फ़ाइल अपने कैलेंडर में खोलें। समय बदलने पर इसे खुद अपडेट करें।')+'</small></div>'
+ }
  function thread(m){
   const timed=liveVisit(m),visit=m.purpose==='Request a visit';
   let controls='';
@@ -610,6 +635,7 @@ function initDesk(){
    ${m.unread?'<b class="score17" data-unread-for="'+m.id+'">'+m.unread+(hindi?' नए संदेश':' unread')+'</b>':''}
    <button class="solid" data-chat="${m.id}" data-listing="${m.listing}">Chat &amp; sale</button>
    ${m.reported_price?'<p><span>Seller reported</span> · ₹'+fmt(m.reported_price)+'</p>':''}
+   ${timed&&m.visit_state==='Confirmed'?export24(m):visit?'<small>'+wording23('30-minute visits · Only confirmed times are reserved.','30 मिनट की विज़िट · पुष्टि के बाद ही समय आरक्षित होगा।')+'</small>':''}
    <div class="tools" data-time="${m.visit_at||''}">${controls}</div></article>`
  }
  function inbox(data){
@@ -631,7 +657,10 @@ function initDesk(){
    if(view==='upcoming')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
    $('threads12').innerHTML=visible.map(thread).join('')||'<p role="status">No enquiries in this view.</p>'
   }
-  zone.onclick=e=>{const b=e.target.closest('[data-chat]');if(b){const m=messages.find(x=>x.id===b.dataset.chat);if(m)openChat(m)}};
+  zone.onclick=e=>{
+   const download=e.target.closest('[data-calendar24]');
+   if(download){calendar24(messages.find(m=>m.id===download.dataset.calendar24));return}
+   const b=e.target.closest('[data-chat]');if(b){const m=messages.find(x=>x.id===b.dataset.chat);if(m)openChat(m)}};
   find.oninput=draw;
   $('reset12').onclick=()=>{view='all';find.value='';draw()};
   for(const b of zone.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;draw()};
@@ -877,7 +906,7 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${performance18(data)}${wallet23(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
+   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${planner24(data)}${performance18(data)}${wallet23(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
@@ -954,6 +983,10 @@ function initDesk(){
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
    const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...listingHeaders,...(op==='submit'?{'X-AREI-Direct':'1'}:{})},body});
+   if(r.status===409&&['propose','acceptVisit'].includes(op)){
+    notice5.textContent=wording23('This time overlaps a confirmed visit or the request changed. Refresh and arrange another slot in chat.','समय किसी तय विज़िट से टकरा रहा है या अनुरोध बदल गया है। रिफ्रेश करें और चैट में दूसरा समय तय करें।');
+    notice5.scrollIntoView({block:'center'});return
+   }
    if(!r.ok&&op==='saveSearch'){
     $('alerts10').textContent=r.status===409?(hindi?'खोज पहले से सेव है या पाँच की सीमा पूरी है।':'Search already saved or all five slots are full.'):(hindi?'फ़िल्टर जाँचें।':'Check the filters and try again.');return
    }
