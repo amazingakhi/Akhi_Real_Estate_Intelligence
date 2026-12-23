@@ -2,6 +2,67 @@
 function inr14(paise){return '₹'+(paise/100).toLocaleString('en-IN',{maximumFractionDigits:2})}
 function date14(utc){return new Date(utc.replace(' ','T')+'Z').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}
 function state14(d){return d.fee_paise==null?'Prior report':!d.fee_paise?'No fee':d.test_paid_at?'Test paid':'Calculated'}
+function wording23(en,hi){return hindi?hi:en}
+function slip23(d){
+ const lines=['AREI · TEST RECEIPT · NO MONEY COLLECTED',
+  'Source    '+(d.demo?'Practice only':d.receipt?'AREI simulator':'Gateway test'),
+  'Reference    '+(d.receipt||'TEST-'+d.listing),'Sale    '+d.listing,
+  'Completed (UTC)    '+d.test_paid_at,'Reported sale    ₹'+fmt(d.price),
+  'AREI fee rate    '+d.fee_bps/100+'%','Simulated amount    '+inr14(d.fee_paise),
+  'Actual payment    ₹0','No funds transferred. Not a tax invoice or proof of sale.'];
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
+ link.download='AREI-TEST-'+d.listing.slice(0,8)+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+function options23(){
+ return [['Success','Simulate success','सफल भुगतान'],['Failed','Simulate failure','असफल भुगतान'],['Cancelled','Simulate cancellation','रद्द भुगतान']].map(([k,en,hi])=>`<button type="button" class="${k==='Success'?'solid':'outline'}" data-result23="${k}">${wording23(en,hi)}</button>`).join('')
+}
+function training23(){
+ const t=wording23;
+ return `<section class="pay23" id="practice23">
+  <div class="between"><h3>${t('Practice checkout','भुगतान का अभ्यास')}</h3>
+  <button type="button" class="outline" aria-pressed="false" id="size23">${t('Mobile preview','मोबाइल प्रीव्यू')}</button></div>
+  <small>${t('Uses the example sale and rate above. No account, ledger or gateway changes.','ऊपर का उदाहरण और दर इस्तेमाल होंगे। खाता, रिकॉर्ड या गेटवे नहीं बदलेंगे।')}</small>
+  <div class="sandbox23" id="frame23"><b>AREI · TEST</b><strong id="sum23"></strong>
+   <p class="outcome23" role="status" id="outcome23"></p><div class="actions23">${options23()}</div>
+   <button type="button" class="outline" id="download23" hidden>${t('Download test receipt','टेस्ट रसीद डाउनलोड करें')}</button>
+  </div></section>`
+}
+function start23(){
+ const t=wording23,frame=$('frame23'),msg=$('outcome23'),download=$('download23');
+ let sample;
+ const reset=()=>{
+  const rate=$('bps14'),price=$('sample14');
+  const value=Math.round(price.valueAsNumber*100000),bps=Math.round(rate.valueAsNumber*100);
+  const fee=Math.round(value*bps/100),valid=rate.checkValidity()&&price.checkValidity()&&fee>0;
+  sample={price:value,fee_bps:bps,fee_paise:fee,listing:'PRACTICE',demo:true};
+  $('sum23').textContent=valid?inr14(fee):'—';
+  msg.textContent=valid?t('Choose a test outcome. Real collection ₹0.','टेस्ट चुनें। असली भुगतान ₹0।'):t('Enter a positive price and fee rate.','कीमत और शुल्क दर शून्य से अधिक रखें।');
+  download.hidden=true;frame.querySelectorAll('[data-result23]').forEach(b=>b.disabled=!valid)
+ };
+ $('feeForm14').addEventListener('input',reset);reset();
+ $('size23').onclick=e=>{
+  const compact=frame.classList.toggle('compact23');e.currentTarget.setAttribute('aria-pressed',String(compact));
+  e.currentTarget.textContent=compact?t('Full width','पूरी चौड़ाई'):t('Mobile preview','मोबाइल प्रीव्यू')
+ };
+ frame.onclick=e=>{
+  const outcome=e.target.dataset.result23;if(!outcome)return;
+  download.hidden=outcome!=='Success';
+  if(!download.hidden){
+   sample.receipt='DEMO-'+crypto.randomUUID();sample.test_paid_at=new Date().toISOString();
+   msg.textContent=t('Test successful · ','टेस्ट सफल · ')+inr14(sample.fee_paise)+t(' · Actual payment ₹0',' · असली भुगतान ₹0')
+  }else msg.textContent=outcome==='Failed'?t('Test failed. Try again.','टेस्ट असफल। फिर प्रयास करें।'):t('Test cancelled. Nothing charged.','टेस्ट रद्द। कोई शुल्क नहीं।')
+ };
+ download.onclick=()=>slip23(sample)
+}
+function revenue23(b){
+ const t=wording23;
+ return `<section class="pay23"><h3>${t('Commission by sale month','बिक्री माह के अनुसार कमीशन')}</h3>
+ <p>${t('Pending','बाकी')} · ${b.earnings.pending} · ${inr14(b.earnings.calculated-b.earnings.simulated)}</p>
+ <small>${t('AREI simulator','AREI सिम्युलेटर')} · ${inr14(b.earnings.local)} · ${t('Gateway test','गेटवे टेस्ट')} · ${inr14(b.earnings.simulated-b.earnings.local)}</small>
+ ${b.months.map(m=>`<article><b>${esc(m.month)} · ${m.deals} ${t('sales','बिक्री')}</b>
+  <progress value="${m.completed}" max="${m.fees||1}" aria-label="Test payments"></progress>
+  <small>${t('Test completed / calculated','सफल टेस्ट / गणना')} · ${inr14(m.completed)} / ${inr14(m.fees)}</small></article>`).join('')||'<p>'+t('No confirmed sales yet.','अभी कोई पुष्ट बिक्री नहीं है।')+'</p>'}</section>`
+}
 function initAccount(){
  Object.assign(ui,{'Automatic commission':'ऑटोमैटिक कमीशन','Commission ledger':'कमीशन रिकॉर्ड','Test mode':'टेस्ट मोड','Calculated':'गणना','Test payments':'टेस्ट भुगतान','Actual collection':'वास्तविक प्राप्ति','Seller fee (%)':'विक्रेता शुल्क (%)','Save test rate':'टेस्ट दर सेव करें','Example sale (₹ lakh)':'उदाहरण बिक्री (₹ लाख)','No real charges or bank transfers.':'कोई वास्तविक शुल्क या बैंक ट्रांसफ़र नहीं।','Entries appear when both sides confirm a sale.':'दोनों पक्षों की पुष्टि के बाद बिक्री यहाँ दिखेगी।','New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.':'नई रिपोर्ट पर सेव की गई दर लागू होगी। पुरानी दर नहीं बदलेगी। रोकने के लिए 0% रखें।'});
  const modal=$('accountBox'),form=$('registerForm'),status=$('reviewStatus'),root=$('reviewContent');
@@ -175,7 +236,7 @@ function initAccount(){
      <div class="between"><h2>Automatic commission</h2><b class="badge14">Test mode</b></div>
      <p>Seller rate · ${b.policy.bps/100}% · ${b.totals.deals} reported sales · ₹${fmt(b.totals.volume)} reported value</p>
      <div class="reviewStats">${[['Calculated',b.earnings.calculated],['Test payments',b.earnings.simulated],['Actual collection',0]].map(([k,n])=>'<div><span>'+k+'</span><strong>'+inr14(n)+'</strong></div>').join('')}</div>
-     <p>${b.testEnabled?'Test gateway configured':'Test gateway disconnected'} · <span>No real charges or bank transfers.</span></p>
+     <p>${b.testEnabled?'Test gateway configured':'AREI simulator · External gateway off'} · <span>No real charges or bank transfers.</span></p>
      <form id="feeForm14">
       <label><span>Seller fee (%)</span><input id="bps14" type="number" min="0" max="10" step="0.01" required value="${b.policy.bps/100}"></label>
       <label><span>Example sale (₹ lakh)</span><input id="sample14" type="number" min="0.01" max="10000000" step="0.01" value="50"></label>
@@ -183,6 +244,7 @@ function initAccount(){
      </form>
      <p id="calc14" role="status"></p>
      <small>New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.</small>
+     ${training23()}${revenue23(b)}
      <p>Estimated broker fees · ${inr14(b.earnings.brokerage)} · Excluded from AREI revenue</p><div class="between"><h3>Commission ledger</h3><button id="csv14" class="outline" ${b.ledger.length?'':'disabled'}>Download CSV</button></div>
      ${b.ledger.length?`<p>Latest 100 confirmed reports · IST</p><div class="cmpScroll"><table><thead><tr>${['Sale ID','Date','Sale value','Rate','AREI fee','Brokerage','Status'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${b.ledger.map(d=>`<tr><td>#${esc(d.listing.slice(0,8))}</td><td>${date14(d.recorded)}</td><td>₹${fmt(d.price)}</td><td>${d.fee_bps==null?'—':d.fee_bps/100+'%'}</td><td>${d.fee_paise==null?'—':inr14(d.fee_paise)}</td><td>${d.representation==="Broker"?inr14(d.brokerage_paise)+" · "+esc(d.brokerage_from):"—"}</td><td>${state14(d)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Entries appear when both sides confirm a sale.</p>'}
     </section>`);
@@ -191,7 +253,7 @@ function initAccount(){
     $('calc14').textContent=rate.validity.valid&&price.validity.valid&&price.value?
       (hindi?'उदाहरण · ':'Example · ')+inr14(Math.round(Math.round(price.valueAsNumber*100000)*Math.round(rate.valueAsNumber*100)/100)):''
    }
-   $('feeForm14').oninput=estimate;estimate();
+   $('feeForm14').oninput=estimate;estimate();start23();
    $('feeForm14').onsubmit=async e=>{
     e.preventDefault();if(posting)return;
     const bps=Math.round($('bps14').valueAsNumber*100);
@@ -203,8 +265,8 @@ function initAccount(){
     finally{posting=false;root.inert=false;$('reloadAdmin').disabled=false}
    };
    $('csv14').onclick=()=>{
-    const rows=b.ledger.map(x=>[x.listing,x.recorded,x.price,x.fee_bps==null?'':x.fee_bps/100,x.fee_paise==null?'':(x.fee_paise/100).toFixed(2),state14(x),0,x.representation||'',x.brokerage_from||'',x.brokerage_paise==null?'':(x.brokerage_paise/100).toFixed(2)]);
-    const file=new Blob([['Listing,Reported UTC,Sale INR,Rate percent,Calculated INR,Test status,Actual received INR,Role,Brokerage payer,Brokerage INR',...rows.map(x=>x.join(','))].join('\r\n')],{type:'text/csv'});
+    const rows=b.ledger.map(x=>[x.listing,x.recorded,x.price,x.fee_bps==null?'':x.fee_bps/100,x.fee_paise==null?'':(x.fee_paise/100).toFixed(2),state14(x),x.receipt?'Simulator':x.test_paid_at?'Gateway test':'',x.test_paid_at||'',0,x.representation||'',x.brokerage_from||'',x.brokerage_paise==null?'':(x.brokerage_paise/100).toFixed(2)]);
+    const file=new Blob([['Listing,Reported UTC,Sale INR,Rate percent,Calculated INR,Test status,Test source,Test completed UTC,Actual received INR,Role,Brokerage payer,Brokerage INR',...rows.map(x=>x.join(','))].join('\r\n')],{type:'text/csv'});
     const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AREI-test-commission.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
    };
    status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Active listings</span> '+b.activity.active+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
