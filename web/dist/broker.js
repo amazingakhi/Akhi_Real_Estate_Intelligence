@@ -121,7 +121,7 @@ function initDesk(){
  function lock(){
   if(chat.open)chat.close();
   if(gallery23.open)gallery23.close();
-  picks19.clear();extra19={};lastAccount="";
+  budget25={};picks19.clear();extra19={};lastAccount="";
   clearBoard();
   panel.hidden=true;gate.hidden=false;box.close();
   state={homes:[],requests:[]};identity='';old=null;
@@ -323,6 +323,7 @@ function initDesk(){
  }
  let extra19={},order19='low',layer19='count';
  const picks19=new Set();
+ let budget25={};
  const t19=(en,hi)=>hindi?hi:en;
  function advanced19(){
   return `<label>${t19('Minimum ₹ lakh','न्यूनतम ₹ लाख')}<input id="min19" type="number" min="0.00001" max="10000000" step="any"></label>
@@ -360,6 +361,7 @@ function initDesk(){
      <div class="scroll19" tabindex="0"><table><thead><tr><th>${t19('Property','प्रॉपर्टी')}</th>${chosen.map(c=>`<th scope="col"><img loading="lazy" src="/api/board?id=${c.id}" alt="">${title(c)}</th>`).join('')}</tr></thead>
      <tbody>${rows.map(([en,hi,val])=>`<tr><th scope="row">${t19(en,hi)}</th>${chosen.map(c=>'<td>'+val(c)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
      <small>${t19('Brokerage uses the asking price. Check final charges and ownership independently.','ब्रोकरेज माँगी कीमत पर आधारित है। शुल्क व स्वामित्व अलग से जाँचें।')}</small></details>`}`
+  if(chosen.length)mount25(node,chosen,budget25);
   for(const b of $('hits6').querySelectorAll('[data-compare19]')){
    const on=picks19.has(b.dataset.compare19);
    b.setAttribute('aria-pressed',String(on));b.disabled=!on&&chosen.length>=3;
@@ -367,7 +369,7 @@ function initDesk(){
   }
  }
  function searchBoard(data){
-  if(lastAccount!==identity){searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity;extra19={};picks19.clear();order19='low'}
+  if(lastAccount!==identity){budget25={};searchCity=searchPlace=maxPrice=bedrooms='';lastAccount=identity;extra19={};picks19.clear();order19='low'}
   const watchKey='arei.budget.1.'+identity;
   let watch=null;
   try{
