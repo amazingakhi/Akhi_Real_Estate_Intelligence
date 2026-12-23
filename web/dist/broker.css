@@ -293,3 +293,9 @@
  #inbox12 .tools:has([data-view]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  #inbox12 [data-view]{width:100%;font-size:13px;padding:9px 5px;overflow-wrap:anywhere}
 }
+
+.renew29{background:var(--surface);border:1px solid var(--edge);border-inline-start:4px solid #d78a27;border-radius:16px;margin:16px 0;padding:16px;overflow-wrap:anywhere}
+.renew29 article{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--edge);padding:14px 0}
+.renew29 small,.through29{display:block;margin-top:6px;color:var(--muted)}
+.renew29 button{min-height:44px;height:auto;white-space:normal}
+@media(max-width:540px){.renew29 article>div,.renew29 button{width:100%}}
