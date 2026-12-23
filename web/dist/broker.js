@@ -500,6 +500,7 @@ function initDesk(){
  Object.assign(ui,{
   'Buy / Sell':'खरीदें / बेचें','Seller':'विक्रेता','Seller desk':'विक्रेता डैशबोर्ड','Contact seller':'विक्रेता से बात करें',
   'Private chat':'निजी चैट','Send message':'संदेश भेजें','Type a message':'संदेश लिखें','Chat & sale':'चैट और बिक्री',
+  'I reviewed this test fee. No payment is authorized.':'मैंने टेस्ट शुल्क देखा। भुगतान की अनुमति नहीं दी है।',
   'Report completed sale':'पूरी हुई बिक्री दर्ज करें','Final price (₹)':'अंतिम कीमत (₹)','Confirm amount':'राशि की पुष्टि करें',
   'Confirm report':'रिपोर्ट की पुष्टि करें','Reject amount':'राशि अस्वीकार करें','Withdraw report':'रिपोर्ट वापस लें',
   'Seller reported':'विक्रेता ने दर्ज किया','Sale history':'बिक्री का इतिहास','Post property':'प्रॉपर्टी पोस्ट करें',
@@ -550,6 +551,11 @@ function initDesk(){
   const item=activeChat;writing=true;chat.inert=true;
   try{
    const res=await fetch('/api/board?op='+op+'&id='+item.id,{method:'POST',headers:{'Content-Type':'application/json','X-AREI-Board':'1'},body:JSON.stringify(data)});
+   if(!res.ok&&op==='reportSale'&&item===activeChat){
+    $('review27').checked=false;
+    $('chatNote').textContent=wording23('Report not saved. Refresh the board and review the latest price and rate.','रिपोर्ट सेव नहीं हुई। बोर्ड रिफ्रेश करें और कीमत व दर फिर जाँचें।');
+    return
+   }
    if(!res.ok)throw Error();
    if(item!==activeChat)return;
    if(op==='offer'){$('chatNote').textContent='';await readChat()}
@@ -592,6 +598,16 @@ function initDesk(){
   }else host.innerHTML+='<p>'+t('The buyer can start a new offer.','खरीदार नया प्रस्ताव भेज सकता है।')+'</p>';
   for(const button of host.querySelectorAll('[data-answer26]'))button.onclick=()=>send({previous,action:button.dataset.answer26,price:last.price})
  }
+ function breakdown27(price,bps,demo=false){
+  const t=wording23;
+  if(!Number.isSafeInteger(price)||price<1000||price>1e12||bps==null)return '';
+  const row=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
+  return '<section class="break27"><strong>'+t(demo?'Example · Test fee':'AREI · Test fee',demo?'उदाहरण · टेस्ट शुल्क':'AREI · टेस्ट शुल्क')+'</strong>'+
+   row(t('Property price outside AREI','AREI से बाहर प्रॉपर्टी कीमत'),'₹'+fmt(price))+
+   row(t('Listing account fee','लिस्टिंग खाते का शुल्क')+' ('+bps/100+'%)',inr14(Math.round(price*bps/100)))+
+   row(t('Actual charge through AREI','AREI पर असली शुल्क'),'₹0')+
+   '<small>'+t('Brokerage is separate. No money moves through AREI.','ब्रोकरेज अलग है। AREI से कोई पैसा ट्रांसफ़र नहीं होता।')+'</small></section>'
+ }
  function practice26(){
   const demo=document.createElement('details');
   demo.className='budget25';
@@ -609,6 +625,7 @@ function initDesk(){
     log.append(line);
     turn(['open','counter'].includes(data.action)?!buyer:true,{...data,buying:buyer,id:String(log.children.length)})
    },!last?7500000:last.action==='open'&&last.price!==7800000?7800000:null)
+   if(last?.action==='agree')box.insertAdjacentHTML('afterbegin',breakdown27(last.price,50,true))
   }
   demo.querySelector(':scope > button').onclick=()=>{log.replaceChildren();turn(true,null)};
   turn(true,null)
@@ -626,22 +643,30 @@ function initDesk(){
    <p role="status" id="chatNote"></p><section class="quote26" id="quote26" hidden></section>
    <details><summary>Report completed sale</summary>
    <p>${hindi?'केवल पूरी हो चुकी बिक्री दर्ज करें। दोनों की पुष्टि से लिस्टिंग बंद होगी। इससे भुगतान, कानूनी हस्तांतरण या शुल्क नहीं होता।':'Report only a completed sale. Matching confirmation closes this listing. This records no payment, transfers no title and charges no fee.'}</p>
-   <div id="estimate15"></div><p id="saleFee14" role="status"></p>
+   <div id="estimate15"></div><div id="saleFee14" role="status"></div>
    ${amount?`<p><span>${m.representation==='Broker'?'Broker reported':'Seller reported'}</span> · ₹${fmt(amount)}</p><div class="tools">
     ${m.outgoing?'<button id="confirm13" class="solid">Confirm amount</button>':''}
     <button id="reject13" class="outline">${m.outgoing?'Reject amount':'Withdraw report'}</button></div>`:
-    m.outgoing?'<p>Waiting for the seller to report the final amount.</p>':'<form id="sell13"><label><span>Final price (₹)</span><input type="number" min="1000" max="1000000000000" required step="1" id="amount13"></label><button class="outline">Report completed sale</button></form>'}</details>`;
+    m.outgoing?'<p>Waiting for the seller to report the final amount.</p>':'<form id="sell13"><label><span>Final price (₹)</span><input type="number" min="1000" max="1000000000000" required step="1" id="amount13"></label><label class="check27"><input id="review27" type="checkbox" required disabled><span>I reviewed this test fee. No payment is authorized.</span></label><button class="outline">Report completed sale</button></form>'}</details>`;
   $('close13').onclick=()=>chat.close();
   $('msgForm').onsubmit=e=>{e.preventDefault();const text=$('message13').value.trim();if(text)post13('chat',{text})};
   function showFee(){
    const price=amount||$('amount13')?.valueAsNumber;
    $('estimate15').innerHTML=m.representation==='Broker'&&Number.isSafeInteger(price)&&price>0?role15(m,price):'';
-   $('saleFee14').textContent=bps==null?'':(hindi?'AREI विक्रेता शुल्क (टेस्ट) · ':'AREI seller fee · Test only · ')+bps/100+'%'+(Number.isSafeInteger(price)&&price>0?' · '+inr14(Math.round(price*bps/100)):'')
+   const preview=breakdown27(price,bps);
+   $('saleFee14').innerHTML=preview;
+   if($('review27')){
+    $('review27').checked=false;
+    $('review27').disabled=!preview
+   }
   }
   showFee();
   if($('sell13')){
    $('amount13').oninput=showFee;
-   $('sell13').onsubmit=e=>{e.preventDefault();post13('reportSale',{price:$('amount13').valueAsNumber,bps})}
+   $('sell13').onsubmit=e=>{e.preventDefault();
+    const price=$('amount13').valueAsNumber;
+    if(!$('review27').checked||$('review27').disabled)return;
+    post13('reportSale',{price,bps,reviewed:true,quotedPaise:Math.round(price*bps/100)})}
   }
   if($('reject13'))$('reject13').onclick=()=>post13('rejectSale',{price:amount});
   if($('confirm13'))$('confirm13').onclick=e=>{
@@ -969,6 +994,7 @@ function initDesk(){
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
     ${role15(d)}${review17(d)}${d.selling&&d.fee_paise!=null?`<p>AREI test fee · ${d.fee_bps/100}% · ${inr14(d.fee_paise)} · ${state14(d)}</p>
+    ${d.fee_reviewed_at?'<small>'+wording23('Test fee reviewed','टेस्ट शुल्क देखा गया')+' · '+ist(d.fee_reviewed_at.replace(' ','T')+'Z')+'</small>':''}
     ${payment23(d,data)}`:''}</article>`).join('')}<small>Self-reported amounts. No real payment collected.</small></section>`:''}
    <section id="inbox12"></section><div id="membership"></div>${data.role==='Seller'||data.admin?`<section class="guide13">
    <h3>${hindi?'ब्रोकर को अनुमति दें':'Owner approvals'}</h3>
