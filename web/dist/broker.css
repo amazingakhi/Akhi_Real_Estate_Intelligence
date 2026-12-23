@@ -299,3 +299,10 @@
 .renew29 small,.through29{display:block;margin-top:6px;color:var(--muted)}
 .renew29 button{min-height:44px;height:auto;white-space:normal}
 @media(max-width:540px){.renew29 article>div,.renew29 button{width:100%}}
+
+.pick30{display:grid;gap:10px;width:100%;min-width:0;padding:12px;background:var(--soft);border-radius:12px}
+.pick30>div{display:flex;flex-wrap:wrap;gap:6px}
+.pick30 button{min-height:44px;white-space:normal;max-width:100%}
+.pick30 label,.pick30 input{width:100%;min-width:0;max-width:100%}
+.pick30 input{min-height:44px;font-size:16px}
+@media(max-width:540px){.pick30 button{width:100%}}
