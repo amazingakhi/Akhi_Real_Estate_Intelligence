@@ -263,10 +263,10 @@ export async function board(req,env){
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY (i.visit_state='Confirmed' AND unixepoch(i.visit_at)>unixepoch('now')) DESC, i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
    const sales=await sql(`SELECT (SELECT r.stars FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS stars,(SELECT r.feedback FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS feedback,listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,CASE WHEN seller=? THEN ${paid23} END AS test_paid_at,
-    CASE WHEN seller=? THEN receipt END AS receipt,seller=? AS selling FROM ${report23} AS sale_reports
-    WHERE seller=? OR buyer=? ORDER BY (seller=? AND fee_paise>0 AND ${paid23} IS NULL) DESC, recorded DESC LIMIT 50`,actor,actor,actor,actor,actor,actor).all();
+    CASE WHEN seller=? THEN fee_reviewed_at END AS fee_reviewed_at,CASE WHEN seller=? THEN receipt END AS receipt,seller=? AS selling FROM ${report23} AS sale_reports
+    WHERE seller=? OR buyer=? ORDER BY (seller=? AND fee_paise>0 AND ${paid23} IS NULL) DESC, recorded DESC LIMIT 50`,actor,actor,actor,actor,actor,actor,actor).all();
    const policy=await sql('SELECT bps,revision FROM commission_policy WHERE id=?',1).first()||{bps:50,revision:0};
-   const ledger=admin?(await sql(`SELECT listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,${paid23} AS test_paid_at,receipt FROM ${report23} ORDER BY recorded DESC,listing LIMIT ?`,100).all()).results:undefined;
+   const ledger=admin?(await sql(`SELECT listing,price,recorded,fee_reviewed_at,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,${paid23} AS test_paid_at,receipt FROM ${report23} ORDER BY recorded DESC,listing LIMIT ?`,100).all()).results:undefined;
    const earnings=admin?await sql(`SELECT COALESCE(SUM(fee_paise),0) AS calculated,COALESCE(SUM(brokerage_paise),0) AS brokerage,
     COALESCE(SUM(CASE WHEN ${paid23} IS NOT NULL THEN fee_paise ELSE 0 END),0) AS simulated,
     COALESCE(SUM(CASE WHEN simulated_at IS NOT NULL THEN fee_paise ELSE 0 END),0) AS local,
@@ -440,15 +440,19 @@ export async function board(req,env){
    const price=payload?.price;
    if(!Number.isSafeInteger(price)||price<1000||price>1e12)return fail(400);
    if(op==='reportSale'){
-    return await updated(sql(`UPDATE interests SET reported_price=?,fee_bps=${rateSQL} WHERE id IN (SELECT i.id ${active}
+    // Acknowledgment applies to this exact test quote only. Never charge or move money.
+    const bps=payload.bps;
+    if(!Number.isInteger(bps)||bps<0||bps>1000||payload.reviewed!==true||
+       payload.quotedPaise!==Math.round(price*bps/100))return fail(422);
+    return await updated(sql(`UPDATE interests SET reported_price=?,fee_reviewed_at=CURRENT_TIMESTAMP,fee_bps=${rateSQL} WHERE id IN (SELECT i.id ${active}
      AND l.broker=? AND i.reported_price IS NULL AND ${rateSQL}=?)`,price,id,actor,actor,actor,payload.bps??-1))
    }
    if(op==='rejectSale'){
-    return await updated(sql(`UPDATE interests SET reported_price=NULL,fee_bps=NULL WHERE id IN (SELECT i.id ${active}
+    return await updated(sql(`UPDATE interests SET reported_price=NULL,fee_bps=NULL,fee_reviewed_at=NULL WHERE id IN (SELECT i.id ${active}
      AND i.reported_price=?)`,id,actor,actor,price))
    }
-   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price,fee_bps,fee_paise,representation,brokerage_bps,brokerage_from,brokerage_paise)
-    SELECT l.id,l.broker,i.buyer,i.reported_price,i.fee_bps,
+   return await updated(sql(`INSERT OR IGNORE INTO sale_reports(listing,seller,buyer,price,fee_reviewed_at,fee_bps,fee_paise,representation,brokerage_bps,brokerage_from,brokerage_paise)
+    SELECT l.id,l.broker,i.buyer,i.reported_price,i.fee_reviewed_at,i.fee_bps,
      CAST((i.reported_price*i.fee_bps+50)/100 AS INTEGER),l.representation,l.brokerage_bps,l.brokerage_from,
      CAST((i.reported_price*l.brokerage_bps+50)/100 AS INTEGER) ${active} AND i.buyer=? AND i.reported_price=? AND COALESCE(i.fee_bps,-1)=?`,id,actor,actor,actor,price,payload.bps??-1))
   }
