@@ -494,7 +494,33 @@ function initDesk(){
   'Private follow-ups':'निजी फॉलो-अप','Awaiting confirmation':'पुष्टि बाकी','Reset filters':'फ़िल्टर हटाएँ'
  });
  let view='all',query12='',lastInboxUser='';
- const liveVisit=m=>['Proposed','Confirmed'].includes(m.visit_state)&&Date.parse(m.visit_at)>Date.now();
+ const local30=ms=>new Date(ms+330*60000).toISOString().slice(0,16);
+ const cutoff30=m=>Date.parse(m.validThrough+'T23:30:00+05:30');
+ const scheduled30=m=>['Proposed','Confirmed'].includes(m.visit_state)&&Date.parse(m.visit_at)>Date.now();
+ const liveVisit=m=>scheduled30(m)&&Date.parse(m.visit_at)<=cutoff30(m);
+ function suggestions30(m,busyTimes,now){
+  const slots=[],end=cutoff30(m);
+  // Construct local calendar days independently of the device time zone.
+  for(let i=0;i<30&&slots.length<3;i++){
+   const date=local30(now+i*86400000).slice(0,10);
+   for(const hour of [10,14,17]){
+    const when=Date.parse(date+'T'+hour+':00:00+05:30');
+    if(when>end||slots.length===3)return slots;
+    if(when>now&&!busyTimes.some(x=>Math.abs(x-when)<1800000))slots.push(when)
+   }
+  }
+  return slots
+ }
+ function picker30(m,busyTimes){
+  const now=Date.now(),t=wording23,end=cutoff30(m);
+  if(!(end>now))return '<small>'+t('No time left for a full visit. Ask the owner to renew.','पूरी विज़िट का समय नहीं बचा। मालिक से नवीनीकरण के लिए कहें।')+'</small>';
+  const choices=suggestions30(m,busyTimes,now);
+  const buttons=choices.map(ms=>'<button type="button" class="outline" data-slot30="'+local30(ms)+'">'+new Date(ms).toLocaleString(hindi?'hi-IN':'en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true})+'</button>').join('');
+  return '<div class="pick30"><small>'+t('Last start','अंतिम समय')+' · '+ist(end)+'</small>'+
+   (buttons?'<small>'+t('Suggested times (IST) · Select to fill','सुझाए समय (IST) · भरने के लिए चुनें')+'</small><div>'+buttons+'</div>':'')+
+   '<label><span>Visit time (IST)</span><input type="datetime-local" min="'+local30(now+60000)+'" max="'+local30(end)+'" required></label>'+
+   action('propose',m.id,'Suggest visit')+'</div>'
+ }
  const open28=m=>!m.reported_price&&['open','counter'].includes(m.offer?.action);
  const respond28=m=>open28(m)&&!m.offer.mine;
  const visit28=m=>liveVisit(m)&&m.visit_state==='Proposed'&&!!m.outgoing;
@@ -729,16 +755,18 @@ function initDesk(){
   return '<div class="planner24"><button class="outline" data-calendar24="'+m.id+'">'+wording23('Download calendar event','कैलेंडर फ़ाइल डाउनलोड करें')+'</button><small>'+
    wording23('Import the .ics file for a 1-hour reminder if supported. Update your calendar manually if plans change.','एक घंटे पहले रिमाइंडर के लिए .ics फ़ाइल अपने कैलेंडर में खोलें। समय बदलने पर इसे खुद अपडेट करें।')+'</small></div>'
  }
- function thread(m){
+ function thread(m,busyTimes){
   const timed=liveVisit(m),visit=m.purpose==='Request a visit';
   let controls='';
-  if(timed){
+  if(scheduled30(m)&&!timed){
+   controls='<small>'+wording23('This visit is outside the active listing dates. Arrange a new time.','यह समय लिस्टिंग की तारीख से बाहर है। दूसरा समय तय करें।')+'</small>'+action('cancelVisit',m.id,'Cancel visit')
+  }else if(timed){
    if(m.outgoing&&m.visit_state==='Proposed')controls=action('acceptVisit',m.id,'Confirm visit')+action('declineVisit',m.id,'Decline');
    else controls=action('cancelVisit',m.id,'Cancel visit')
   }else if(m.outgoing)controls=action('cancel',m.id,'Cancel enquiry');
   else {
    controls=menu(['Available','Unavailable','Visit possible','Price negotiable','Fixed price'])+action('reply',m.id,'Reply');
-   if(visit)controls+='<label><span>Visit time (IST)</span><input type="datetime-local" required></label>'+action('propose',m.id,'Suggest visit')
+   if(visit)controls+=picker30(m,busyTimes)
   }
   return `<article class="thread12"><div class="between"><b>${m.outgoing?'Sent':'Received'}</b><small>#${esc(m.id.slice(0,8))}</small></div>
    <h4>${title(m)}</h4>${role15(m)}<p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
@@ -774,13 +802,20 @@ function initDesk(){
    const filter=filters.find(f=>f[0]===view)[2];
    const visible=messages.filter(m=>filter(m)&&(m.city+' '+m.place).toLowerCase().includes(query12.trim().toLowerCase()));
    if(view==='upcoming'||view==='visit28')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
-   $('threads12').innerHTML=visible.map(thread).join('')||'<p role="status">No enquiries in this view.</p>'
+   const busyTimes=messages.filter(m=>m.visit_state==='Confirmed').map(m=>Date.parse(m.visit_at));
+   $('threads12').innerHTML=visible.map(m=>thread(m,busyTimes)).join('')||'<p role="status">No enquiries in this view.</p>'
    for(const field of zone.querySelectorAll('input[type=datetime-local]')){
     const id=field.closest('.thread12')?.querySelector('[data-chat]')?.dataset.chat;
     if(drafts28.has(id))field.value=drafts28.get(id)
    }
   }
   zone.onclick=e=>{
+   const quick=e.target.closest('[data-slot30]');
+   if(quick){
+    const input=quick.closest('.pick30').querySelector('input');
+    input.value=quick.dataset.slot30;
+    input.focus();return
+   }
    const download=e.target.closest('[data-calendar24]');
    if(download){calendar24(messages.find(m=>m.id===download.dataset.calendar24));return}
    const b=e.target.closest('[data-chat]');if(b){const m=messages.find(x=>x.id===b.dataset.chat);if(m)openChat(m)}};
@@ -1136,7 +1171,7 @@ function initDesk(){
     notice5.scrollIntoView({block:'center'});return
    }
    if(r.status===409&&['propose','acceptVisit'].includes(op)){
-    notice5.textContent=wording23('This time overlaps a confirmed visit or the request changed. Refresh and arrange another slot in chat.','समय किसी तय विज़िट से टकरा रहा है या अनुरोध बदल गया है। रिफ्रेश करें और चैट में दूसरा समय तय करें।');
+    notice5.textContent=wording23('Check the listing expiry and your confirmed visits. Refresh before suggesting another time.','लिस्टिंग की अंतिम तारीख और तय विज़िट जाँचें। दूसरा समय देने से पहले रिफ्रेश करें।');
     notice5.scrollIntoView({block:'center'});return
    }
    if(!r.ok&&op==='saveSearch'){
@@ -1195,7 +1230,7 @@ function initDesk(){
    const field=b.parentElement.querySelector('input');
    if(!field.reportValidity())return;
    const time=Date.parse(field.value+'+05:30');
-   if(!Number.isFinite(time)||time<=Date.now()||time>Date.now()+30*86400000){
+   if(!Number.isFinite(time)||time<=Date.now()||time>Date.now()+30*86400000||field.value>field.max){
     notice5.textContent='Choose a future time within 30 days.';notice5.scrollIntoView({block:'center'});return
    }
    value=new Date(time).toISOString()
