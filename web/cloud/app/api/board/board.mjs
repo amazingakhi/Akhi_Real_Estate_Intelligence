@@ -256,6 +256,7 @@ export async function board(req,env){
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
    const messages=await sql(`SELECT i.id,i.listing,
+     (SELECT c.offer_event FROM market_chat c WHERE c.enquiry=i.id AND c.offer_event IS NOT NULL ORDER BY c.seq DESC LIMIT 1) AS latest_offer,
      (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))-
       CASE WHEN i.buyer=? THEN i.buyer_seen ELSE i.seller_seen END AS unread,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
      l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
@@ -294,7 +295,11 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({paymentSummary,attempts,months,proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results})
+   return send({paymentSummary,attempts,months,proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results.map(({latest_offer,...m})=>{
+    const last=latest_offer&&JSON.parse(latest_offer);
+    const offer=last&&!m.reported_price?{action:last.action,price:last.price,mine:!!last.buying===!!m.outgoing}:null;
+    return {...m,offer}
+   })})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
     (req.headers.has('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return fail(403);
