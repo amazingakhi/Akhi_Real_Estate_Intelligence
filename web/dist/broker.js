@@ -352,7 +352,8 @@ function initDesk(){
    ['Brokerage','ब्रोकरेज',c=>c.representation==='Broker'?c.brokerage_bps/100+'% · '+esc(c.brokerage_from):c.representation==='Owner'?'₹0':'—'],
    ['Buyer brokerage estimate','खरीदार का अनुमानित शुल्क',c=>!c.representation?'—':c.brokerage_from==='Buyer'?inr14(Math.round(c.price*c.brokerage_bps/100)):'₹0'],
    ['Broker rating','ब्रोकर रेटिंग',c=>c.ratings?'★ '+c.rating+' ('+c.ratings+')':'—'],
-   ['Listing date','लिस्टिंग की तारीख',c=>esc(c.date)]
+   ['Listing date','लिस्टिंग की तारीख',c=>esc(c.date)],
+   ['Active through (IST)','इस तारीख तक सक्रिय (IST)',c=>esc(c.validThrough||'—')]
   ];
   node.innerHTML=`<div class="between"><strong>${t19('Compare homes','घरों की तुलना')} · ${chosen.length}/3</strong>
    ${chosen.length?'<button class="outline" id="clear19">'+t19('Clear comparison','तुलना हटाएँ')+'</button>':''}</div>
@@ -831,6 +832,26 @@ function initDesk(){
   ].filter(x=>x[1]);
   return items.length?`<section class="alerts17" aria-live="polite"><strong>${hindi?'सूचनाएँ':'Notifications'}</strong>${items.map(([key,n,en,hi])=>`<button class="outline" data-alert="${key}">${hindi?hi:en} · ${n}</button>`).join('')}</section>`:''
  }
+ function through29(c){
+  const t=wording23;
+  if(!c.fresh||c.status!=='Approved'||!c.validThrough)return '';
+  return '<small class="through29">'+(c.renewed_on?t('Availability reconfirmed','उपलब्धता की फिर पुष्टि हुई')+' · '+esc(c.renewed_on)+'<br>':'')+
+   t('Active through','इस तारीख तक सक्रिय')+' '+esc(c.validThrough)+' IST</small>'
+ }
+ function renewal29(cards){
+  const t=wording23;
+  const due=cards.filter(c=>c.fresh&&c.status==='Approved'&&c.dueSoon&&(c.mine||c.represented))
+   .sort((a,b)=>a.validThrough.localeCompare(b.validThrough));
+  if(!due.length)return '';
+  return '<section class="renew29"><h3>'+t('Expiring within 7 days','7 दिन में समाप्त होने वाली लिस्टिंग')+' · '+due.length+'</h3><p>'+
+   t('Confirm only if the property is still available at the same price. The new 30 days start today.','घर इसी कीमत पर अभी भी उपलब्ध हो तभी पुष्टि करें। नए 30 दिन आज से शुरू होंगे।')+'</p>'+
+   due.map(c=>{
+    const owner=c.representation==='Owner'?c.mine:c.representation==='Broker'&&c.represented&&c.consent_at;
+    const tool=c.pending29?t('Sale report pending. Renewal paused.','बिक्री रिपोर्ट लंबित है। नवीनीकरण रुका है।'):
+     owner?action('renew',c.id,t('Still available','अभी उपलब्ध है')):t('Only the linked owner can renew.','केवल जुड़ा मालिक नवीनीकरण कर सकता है।');
+    return '<article><div><b>'+title(c)+' · '+lakh(c.price)+'</b><small>'+esc(c.beds)+' BHK · '+fmt(+c.area)+' sq ft · #'+esc(c.id.slice(0,8))+'</small>'+through29(c)+'</div><div>'+tool+'</div></article>'
+   }).join('')+'</section>'
+ }
  function card(c,data){
   const messages=data.messages.filter(m=>m.listing===c.id);
   const tools=[];
@@ -853,7 +874,7 @@ function initDesk(){
   <details class="profile10"><summary>${c.representation==='Broker'?'Broker listing':'Listing details'}</summary>
   <p>${esc(c.city)} · ${esc(c.place)} · ${esc(c.kind)}</p><small>Verify ownership and credentials independently.</small></details>
   <span class="tagline">${c.fresh?(c.direct&&c.status==='Approved'?'Unverified listing':c.status):'Hidden or expired'}</span><h3>${title(c)}</h3>
-  <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>
+  <b>${lakh(c.price)}</b><p>${esc(c.kind)} · ${esc(c.beds)} BHK · ${fmt(+c.area)} sq ft</p><p>${esc(c.date)}</p>${through29(c)}
   <div class="tools">${tools.join('')}</div>
   ${c.fresh&&c.status==='Approved'&&!c.represented?'<button class="outline" data-compare19="'+c.id+'">Compare</button>':''}
   ${messages.length?'<button class="outline" data-inbox="1">View inbox</button>':''}${report17(c)}</div></article>`
@@ -1032,7 +1053,7 @@ function initDesk(){
    currentBps=data.policy.bps;
    const group=(label,cards)=>`<h3>${label}</h3><div class="offers">${cards.map(c=>card(c,data)).join('')||'<p>No listings yet.</p>'}</div>`;
    const homes=active().filter(h=>h.date>=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10));
-   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${planner24(data)}${performance18(data)}${wallet23(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
+   content.innerHTML=`<div id="alerts17">${alerts17(data)}</div>${renewal29(data.cards)}${planner24(data)}${performance18(data)}${wallet23(data)}<details class="guide13"><summary>How it works</summary><p>${hindi?'बेचें · रजिस्टर में घर बेचना चुनें। प्रॉपर्टी जोड़ें और असली फ़ोटो के साथ पोस्ट करें। खरीदें · लिस्टिंग चुनें और विक्रेता से संपर्क करें। इनबॉक्स में चैट और विज़िट तय करें।':'To sell, choose Sell a home in your profile, add the property and post a real photo. To buy, choose a listing and contact the seller. Open Chat &amp; sale in your inbox to talk directly. Use a visit request to arrange a time.'}</p><p>${hindi?'ब्रोकर बनने के लिए खरीदार खाते से आवेदन करें। मंज़ूरी के बाद मालिक का कोड डालें। मालिक की मंज़ूरी के बाद ही पोस्ट दिखेगी।':'From a buyer account, select Apply as broker. Once approved, post on behalf of an owner with their permission. Buyers chat with the person who posted the home. Enter the seller’s owner code. The owner must then approve the listing.'}</p></details>
    ${!data.canList&&data.role==='Buyer'?'<button id="seller13" class="solid">Seller account</button>':''}
    <p class="rate14">${hindi?'AREI विक्रेता शुल्क (टेस्ट)':'AREI seller fee · Test mode'} · ${currentBps/100}% · ${hindi?'कोई शुल्क नहीं कटेगा।':'No money will be charged.'}</p>
    ${data.sales.length?`<section class="guide13" id="history13"><h3>Sale history</h3>${data.sales.map(d=>`<article><b>${d.selling?(d.representation==='Broker'?'Broker':'Seller'):'Buyer'}</b> · #${esc(d.listing.slice(0,8))} · ₹${fmt(d.price)} · ${ist(d.recorded.replace(' ','T')+'Z')}
@@ -1060,7 +1081,7 @@ function initDesk(){
    <p>Use a real photo of this property. No AI renders, people, documents or visible addresses.</p><div id="photoThumb"></div>
    <label><input type="checkbox" required> <span>I have permission to share this listing and photo.</span></label>
    <label><input type="checkbox" required> <span>${hindi?'मैं मालिक हूँ या अधिकृत ब्रोकर हूँ।':'I am the owner or their authorised broker.'}</span></label>
-   <small>Up to 5 direct listings. Withdraw old submissions to free a slot. Listings expire 30 days after the property date.</small>
+   <small>Up to 5 direct listings. Withdraw old submissions to free a slot. </small><small>${wording23('Listings last 30 days. Owners can reconfirm availability in the last 7 days before expiry.','लिस्टिंग 30 दिन चलती है। मालिक आखिरी 7 दिनों में उपलब्धता की दोबारा पुष्टि कर सकते हैं।')}</small>
    <button id="submitCover" disabled class="solid">${hindi?'लिस्टिंग भेजें':'Submit listing'}</button></form>`:'<p>Add an active property first.</p>'}</details>
    ${data.admin?group('Review queue',data.cards.filter(c=>c.status==='Pending'&&c.representation!=='Broker'&&c.fresh)):''}
    <div id="approvedSearch"></div>
@@ -1110,6 +1131,10 @@ function initDesk(){
   const params=new URLSearchParams({op,id,value,rev:String(revision)});
   try{
    const r=await fetch('/api/board?'+params,{method:'POST',headers:{'X-AREI-Board':'1',...listingHeaders,...(op==='submit'?{'X-AREI-Direct':'1'}:{})},body});
+   if(op==='renew'&&!r.ok){
+    notice5.textContent=wording23('Renewal unavailable. Refresh and check the listing, expiry date and pending sale reports.','नवीनीकरण उपलब्ध नहीं है। रिफ्रेश करके तारीख और बिक्री रिपोर्ट देखें।');
+    notice5.scrollIntoView({block:'center'});return
+   }
    if(r.status===409&&['propose','acceptVisit'].includes(op)){
     notice5.textContent=wording23('This time overlaps a confirmed visit or the request changed. Refresh and arrange another slot in chat.','समय किसी तय विज़िट से टकरा रहा है या अनुरोध बदल गया है। रिफ्रेश करें और चैट में दूसरा समय तय करें।');
     notice5.scrollIntoView({block:'center'});return
@@ -1125,6 +1150,10 @@ function initDesk(){
    if(op==='ask'){view='sent';query12=''}
    if(op==='acceptVisit'){view='upcoming';query12=''}
    await refreshBoard();
+   if(op==='renew'){
+    notice5.textContent=wording23('Availability confirmed for 30 days including today.','आज सहित 30 दिनों के लिए उपलब्धता की पुष्टि हुई।');
+    notice5.scrollIntoView({block:'center'})
+   }
    if(op==='review'||op==='flag'){
     notice5.textContent=op==='review'?(hindi?'रेटिंग दर्ज हुई':'Review saved'):(hindi?'रिपोर्ट भेजी गई':'Report sent to admin');
     notice5.scrollIntoView({block:'center'})
@@ -1149,6 +1178,9 @@ function initDesk(){
   const {op,item}=b.dataset;
   if(['authorize','refuse','revoke','deleteSearch','markSearch','removeProof'].includes(op)&&!b.dataset.confirm){
    b.dataset.confirm='1';b.textContent=(hindi?'पुष्टि करें · ':'Confirm · ')+b.textContent;return
+  }
+  if(op==='renew'&&!b.dataset.confirm){
+   b.dataset.confirm='1';b.textContent=wording23('Confirm 30 days from today','आज से 30 दिन की पुष्टि करें');return
   }
   if(op==='hide'&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm hide';return}
   if(['withdraw','cancel'].includes(op)&&!b.dataset.confirm){b.dataset.confirm='1';b.textContent='Confirm delete';return}
