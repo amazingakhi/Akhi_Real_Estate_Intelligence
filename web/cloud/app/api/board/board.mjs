@@ -16,11 +16,11 @@ const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes'
   AND NOT EXISTS (SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status<>'Broker'))`;
 // Check within the UPDATE so simultaneous confirmations cannot reserve the same time.
 // On proposal check only the sender's calendar. Never disclose the buyer's other visits.
-const available24=both=>`NOT EXISTS (
+const available24=(both,slot="?")=>`NOT EXISTS (
  SELECT 1 FROM interests v JOIN listings l ON l.id=v.listing
  JOIN listings target ON target.id=interests.listing
  WHERE v.visit_state='Confirmed' AND v.id<>interests.id
- AND abs(unixepoch(v.visit_at)-unixepoch(?))<1800
+ AND abs(unixepoch(v.visit_at)-unixepoch(${slot}))<1800
  AND (target.broker IN (v.buyer,l.broker) ${both?'OR interests.buyer IN (v.buyer,l.broker)':''})
  AND l.status='Approved' AND ${current})`;
 const key=id=>'listing/'+id+'.jpg';
@@ -264,7 +264,7 @@ export async function board(req,env){
     if(!r.mine&&!r.represented)delete r.pending29;
     return {...r,...Object.fromEntries(fields.map(f=>[f,h[f]]))}
    });
-   const messages=await sql(`SELECT i.id,i.listing,
+   const messages=await sql(`SELECT i.id,i.listing,i.move_request,
      (SELECT c.offer_event FROM market_chat c WHERE c.enquiry=i.id AND c.offer_event IS NOT NULL ORDER BY c.seq DESC LIMIT 1) AS latest_offer,
      (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))-
       CASE WHEN i.buyer=? THEN i.buyer_seen ELSE i.seller_seen END AS unread,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
@@ -304,10 +304,13 @@ export async function board(req,env){
     FROM interests i JOIN listings l ON i.listing=l.id WHERE ?=1 AND l.status='Approved' AND ${current}`,+admin).first():undefined;
    const applications=admin?(await DB.prepare("SELECT agency,ticket,status,requested FROM broker_applications ORDER BY requested DESC LIMIT 200").all()).results:[];
    const ownerCode=(await sql("SELECT code FROM owner_codes WHERE actor=? AND issued>datetime('now','-1 day')",actor).first())?.code;
-   return send({paymentSummary,attempts,months,proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results.map(({latest_offer,...m})=>{
+   return send({paymentSummary,attempts,months,proofQueue,myProofs,proofReady:!!env.AREI_PROOF_KEY,searches,performance,flags,ownerCode,admin,policy,ledger,earnings,testEnabled:testEnabled(env),activity,sales:sales.results,totals,role,canList,applications,cards,messages:messages.results.map(({latest_offer,move_request,...m})=>{
     const last=latest_offer&&JSON.parse(latest_offer);
     const offer=last&&!m.reported_price?{action:last.action,price:last.price,mine:!!last.buying===!!m.outgoing}:null;
-    return {...m,offer}
+    const change=move_request&&JSON.parse(move_request);
+    const move=change&&m.visit_state==='Confirmed'&&Date.parse(change.time)>Date.now()&&Date.parse(m.visit_at)>Date.now()?
+     {time:change.time,key:change.key,mine:!!change.buyer===!!m.outgoing}:null;
+    return {...m,offer,move}
    })})
   }
   if(req.method!=='POST'||req.headers.get('x-arei-board')!=='1'||
@@ -541,6 +544,34 @@ export async function board(req,env){
     SELECT ?,l.id,?,? FROM listings l WHERE l.id=? AND l.broker<>? AND l.principal IS NOT ? AND l.status='Approved' AND ${current}`,
     crypto.randomUUID(),actor,value,id,actor,actor))
   }
+  if(['moveVisit','acceptMove','declineMove','withdrawMove'].includes(op)){
+   const live=`id=? AND visit_state='Confirmed' AND unixepoch(visit_at)>unixepoch('now')
+    AND listing IN (SELECT l.id FROM listings l WHERE (l.broker=? OR interests.buyer=?) AND l.status='Approved' AND ${current})`;
+   if(op==='moveVisit'){
+    const [old,next,...extra]=(value||'').split('|');
+    const time=Date.parse(next);
+    if(extra.length||!Number.isFinite(time)||new Date(time).toISOString()!==next||time%60000||
+       time<=Date.now()||time>Date.now()+30*86400000||old===next)return fail(400);
+    // Check the requester's own calendar only. The other side checks theirs on acceptance.
+    return await updated(sql(`UPDATE interests SET move_request=json_object('key',?,'time',?,'buyer',buyer=?)
+      WHERE ${live} AND visit_at=? AND (move_request IS NULL OR unixepoch(json_extract(move_request,'$.time'))<=unixepoch('now'))
+      AND listing IN (SELECT l.id FROM listings l WHERE unixepoch(?)<=${lastStart30})
+      AND NOT EXISTS (SELECT 1 FROM interests v JOIN listings l ON l.id=v.listing
+       WHERE v.id<>interests.id AND v.visit_state='Confirmed' AND ? IN (v.buyer,l.broker)
+       AND abs(unixepoch(v.visit_at)-unixepoch(?))<1800 AND l.status='Approved' AND ${current})`,
+      crypto.randomUUID(),next,actor,id,actor,actor,old,next,actor,next))
+   }
+   const pending=`${live} AND json_extract(move_request,'$.key')=?
+    AND (json_extract(move_request,'$.buyer')=(buyer=?))=?`;
+   const args=[id,actor,actor,value,actor,op==='withdrawMove'?1:0];
+   if(op!=='acceptMove')return await updated(sql(`UPDATE interests SET move_request=NULL WHERE ${pending}`,...args));
+   const proposed="json_extract(interests.move_request,'$.time')";
+   // Replace the old reservation atomically only if both schedules still allow it.
+   return await updated(sql(`UPDATE interests SET visit_at=${proposed},move_request=NULL WHERE ${pending}
+    AND unixepoch(${proposed})>unixepoch('now')
+    AND listing IN (SELECT l.id FROM listings l WHERE unixepoch(${proposed})<=${lastStart30})
+    AND ${available24(true,proposed)}`,...args))
+  }
   // Keep the exact UTC slot in the update condition so a stale tab cannot confirm another visit.
   if(['propose','acceptVisit','declineVisit','cancelVisit'].includes(op)){
    if(!value||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(value))return fail(400);
@@ -550,7 +581,7 @@ export async function board(req,env){
    if(op==='propose'){
     if(!canList)return fail(403);
     if(future<=0||future>30*86400000)return fail(400);
-    return await updated(sql(`UPDATE interests SET visit_at=?,visit_state='Proposed',answer='Visit possible'
+    return await updated(sql(`UPDATE interests SET move_request=NULL,visit_at=?,visit_state='Proposed',answer='Visit possible'
       WHERE id=? AND purpose='Request a visit' AND (visit_state NOT IN ('Confirmed','Proposed') OR julianday(visit_at)<=julianday('now'))
       AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current}
         AND unixepoch(?)<=${lastStart30})
@@ -558,7 +589,7 @@ export async function board(req,env){
    }
    if(future<=0)return fail();
    if(op==='cancelVisit'){
-    return await updated(sql(`UPDATE interests SET visit_state='Cancelled' WHERE id=? AND visit_at=?
+    return await updated(sql(`UPDATE interests SET move_request=NULL,visit_state='Cancelled' WHERE id=? AND visit_at=?
      AND visit_state IN ('Proposed','Confirmed') AND listing IN (SELECT id FROM listings l
       WHERE (l.broker=? OR interests.buyer=?) AND status='Approved' AND ${current})`,id,value,actor,actor))
    }
