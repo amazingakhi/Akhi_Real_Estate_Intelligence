@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs','0017_gallery','0018_checkout','0019_offers','0020_fee_review','0021_fee_record'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs','0017_gallery','0018_checkout','0019_offers','0020_fee_review','0021_fee_record','0022_availability'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -103,6 +103,29 @@ async function direct(u,op,id,data,extra={}){
 }
 assert.equal((await direct('owner','submit',home.id,null,{'x-arei-side':'Owner'})).status,200);
 const listed=(await read('buyer')).cards[0];
+const day29=n=>new Date(Date.now()+330*60000+n*86400000).toISOString().slice(0,10);
+function age29(id,account,days){
+ const entry=db.prepare('SELECT snapshot FROM listings WHERE id=?').get(id);
+ const item=JSON.parse(entry.snapshot); item.date=day29(-days);
+ db.prepare('UPDATE listings SET snapshot=?,renewed_on=NULL WHERE id=?').run(JSON.stringify(item),id);
+ db.prepare('UPDATE broker_desks SET payload=? WHERE owner_id=?').run(JSON.stringify({homes:[item],requests:[]}),account)
+}
+db.exec('SAVEPOINT test29');
+for(const days of [22,30]){
+ age29(listed.id,'owner',days);
+ assert.equal((await call('owner','renew',listed.id)).status,409)
+}
+age29(listed.id,'owner',23);
+assert.equal((await read('buyer')).cards[0].dueSoon,1);
+for(const user of ['buyer','admin','other'])assert.equal((await call(user,'renew',listed.id)).status,409);
+assert.equal((await call('owner','renew',listed.id)).status,200);
+assert.equal((await call('owner','renew',listed.id)).status,409);
+const renewed29=(await read('buyer')).cards[0];
+assert.equal(renewed29.date,day29(-23));
+assert.equal(renewed29.validThrough,day29(29));
+assert.equal(renewed29.renewed_on,day29(0));
+assert.equal(renewed29.dueSoon,0);
+db.exec('ROLLBACK TO test29; RELEASE test29');
 env.AREI_PROOF_KEY=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64');
 const jpeg22=new Uint8Array([255,216,255,...new Uint8Array(180),255,217]);
 function upload22(user,id,body=jpeg22,redacted='1'){
@@ -380,6 +403,16 @@ assert.equal(property.brokerage_bps,125);
 assert.equal((await call('buyer','ask',property.id,'Ask about price')).status,200);
 const thread=(await read('broker')).messages[0];
 assert.equal(thread.brokerage_bps,125);
+db.exec('SAVEPOINT broker29');
+age29(property.id,'broker',29);
+assert.equal((await call('broker','renew',property.id)).status,409);
+db.prepare('UPDATE interests SET reported_price=5000000 WHERE id=?').run(thread.id);
+assert.equal((await call('owner','renew',property.id)).status,409);
+db.prepare('UPDATE interests SET reported_price=NULL WHERE id=?').run(thread.id);
+assert.equal((await call('owner','renew',property.id)).status,200);
+assert.equal((await read('broker')).messages[0].id,thread.id);
+db.exec('ROLLBACK TO broker29; RELEASE broker29');
+console.log('Renewal window, owner access, pending sale, original date and inbox continuity passed');
 const deal={price:5000000,bps:100,reviewed:true,quotedPaise:5000000,brokerage_bps:0};
 assert.equal((await direct('broker','reportSale',thread.id,deal)).status,200);
 assert.equal((await direct('buyer','confirmSale',thread.id,deal)).status,200);
