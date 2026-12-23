@@ -267,3 +267,15 @@
 .budget25 article div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;padding-top:10px;font-size:14px}
 .budget25 small{color:var(--muted)}
 @media(max-width:540px){.budget25{padding:12px}.budget25 .inputs25,.budget25 .results25{grid-template-columns:minmax(0,1fr)}}
+
+.quote26{background:var(--soft);color:var(--ink);margin:12px 0;padding:14px;border-radius:14px;overflow-wrap:anywhere}
+.quote26 small{display:block;line-height:1.5;margin-top:6px}
+.quote26 form{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:12px 0}
+.quote26 label{flex:1;min-width:min(175px,100%)}
+.quote26 input{display:block;width:100%;min-width:0;font-size:16px;min-height:44px}
+.quote26 button{min-height:44px;white-space:normal;max-width:100%}
+.quote26 button+button{margin-inline-start:8px}
+@media(max-width:520px){
+ .quote26 button,.quote26 label{width:100%;flex-basis:100%}
+ .quote26 button+button{margin:8px 0 0}
+}
