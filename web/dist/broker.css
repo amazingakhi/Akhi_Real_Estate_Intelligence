@@ -231,3 +231,7 @@
 .pay23 [hidden]{display:none!important}
 #frame23.compact23 .actions23{grid-template-columns:1fr}
 @media(max-width:560px){.actions23,#wallet23 .stats18{grid-template-columns:1fr}.pay23 button{width:100%}.sandbox23{padding:12px}}
+.planner24{border:1px solid var(--edge);border-left:4px solid #11a48e;border-radius:14px;padding:14px;margin:12px 0;overflow-wrap:anywhere;min-width:0}
+.planner24 small{display:block;margin-top:10px;line-height:1.55}
+.planner24 button{min-height:44px;height:auto;white-space:normal;max-width:100%}
+@media(max-width:540px){.planner24 button{width:100%}}
