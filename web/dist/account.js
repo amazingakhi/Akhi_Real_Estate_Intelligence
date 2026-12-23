@@ -9,7 +9,7 @@ function slip23(d){
   'Reference    '+(d.receipt||'TEST-'+d.listing),'Sale    '+d.listing,
   'Completed (UTC)    '+d.test_paid_at,'Reported sale    ₹'+fmt(d.price),
   'AREI fee rate    '+d.fee_bps/100+'%','Simulated amount    '+inr14(d.fee_paise),
-  'Actual payment    ₹0','No funds transferred. Not a tax invoice or proof of sale.'];
+  'Test fee reviewed (UTC)    '+(d.fee_reviewed_at||'Not recorded'),'Actual payment    ₹0','No funds transferred. Not a tax invoice or proof of sale.'];
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
  link.download='AREI-TEST-'+d.listing.slice(0,8)+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
@@ -246,7 +246,7 @@ function initAccount(){
      <small>New seller reports lock the saved rate. Earlier reports keep their original rate. Set 0% to pause.</small>
      ${training23()}${revenue23(b)}
      <p>Estimated broker fees · ${inr14(b.earnings.brokerage)} · Excluded from AREI revenue</p><div class="between"><h3>Commission ledger</h3><button id="csv14" class="outline" ${b.ledger.length?'':'disabled'}>Download CSV</button></div>
-     ${b.ledger.length?`<p>Latest 100 confirmed reports · IST</p><div class="cmpScroll"><table><thead><tr>${['Sale ID','Date','Sale value','Rate','AREI fee','Brokerage','Status'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${b.ledger.map(d=>`<tr><td>#${esc(d.listing.slice(0,8))}</td><td>${date14(d.recorded)}</td><td>₹${fmt(d.price)}</td><td>${d.fee_bps==null?'—':d.fee_bps/100+'%'}</td><td>${d.fee_paise==null?'—':inr14(d.fee_paise)}</td><td>${d.representation==="Broker"?inr14(d.brokerage_paise)+" · "+esc(d.brokerage_from):"—"}</td><td>${state14(d)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Entries appear when both sides confirm a sale.</p>'}
+     ${b.ledger.length?`<p>Latest 100 confirmed reports · IST</p><div class="cmpScroll"><table><thead><tr>${['Sale ID','Date','Sale value','Rate','AREI fee','Brokerage','Fee reviewed (IST)','Status'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${b.ledger.map(d=>`<tr><td>#${esc(d.listing.slice(0,8))}</td><td>${date14(d.recorded)}</td><td>₹${fmt(d.price)}</td><td>${d.fee_bps==null?'—':d.fee_bps/100+'%'}</td><td>${d.fee_paise==null?'—':inr14(d.fee_paise)}</td><td>${d.representation==="Broker"?inr14(d.brokerage_paise)+" · "+esc(d.brokerage_from):"—"}</td><td>${d.fee_reviewed_at?new Date(d.fee_reviewed_at.replace(" ","T")+"Z").toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—"}</td><td>${state14(d)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Entries appear when both sides confirm a sale.</p>'}
     </section>`);
    function estimate(){
     const rate=$('bps14'),price=$('sample14');
@@ -265,8 +265,8 @@ function initAccount(){
     finally{posting=false;root.inert=false;$('reloadAdmin').disabled=false}
    };
    $('csv14').onclick=()=>{
-    const rows=b.ledger.map(x=>[x.listing,x.recorded,x.price,x.fee_bps==null?'':x.fee_bps/100,x.fee_paise==null?'':(x.fee_paise/100).toFixed(2),state14(x),x.receipt?'Simulator':x.test_paid_at?'Gateway test':'',x.test_paid_at||'',0,x.representation||'',x.brokerage_from||'',x.brokerage_paise==null?'':(x.brokerage_paise/100).toFixed(2)]);
-    const file=new Blob([['Listing,Reported UTC,Sale INR,Rate percent,Calculated INR,Test status,Test source,Test completed UTC,Actual received INR,Role,Brokerage payer,Brokerage INR',...rows.map(x=>x.join(','))].join('\r\n')],{type:'text/csv'});
+    const rows=b.ledger.map(x=>[x.listing,x.recorded,x.price,x.fee_bps==null?'':x.fee_bps/100,x.fee_paise==null?'':(x.fee_paise/100).toFixed(2),x.fee_reviewed_at||'',state14(x),x.receipt?'Simulator':x.test_paid_at?'Gateway test':'',x.test_paid_at||'',0,x.representation||'',x.brokerage_from||'',x.brokerage_paise==null?'':(x.brokerage_paise/100).toFixed(2)]);
+    const file=new Blob([['Listing,Reported UTC,Sale INR,Rate percent,Calculated INR,Fee reviewed UTC,Test status,Test source,Test completed UTC,Actual received INR,Role,Brokerage payer,Brokerage INR',...rows.map(x=>x.join(','))].join('\r\n')],{type:'text/csv'});
     const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AREI-test-commission.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
    };
    status.innerHTML=(updated?'<b>Decision saved</b> · ':'')+'<span>Active listings</span> '+b.activity.active+' · '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
