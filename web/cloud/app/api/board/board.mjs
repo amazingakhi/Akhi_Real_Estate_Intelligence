@@ -91,6 +91,84 @@ const eligible22=`l.status='Approved' AND ${current}`;
 const reviewable22=`FROM listing_proofs p JOIN listings l ON l.id=p.listing
  WHERE p.status='Pending' AND p.submitted>datetime('now','-7 days')
  AND p.owner<>? AND l.broker<>? AND ${eligible22}`;
+const mediaKey=id=>'gallery/'+id;
+async function media23(req,ctx){
+ const {sql,actor,id,op,admin,url,BUCKET,updated,canList}=ctx;
+ const prop=await sql(`SELECT l.broker=? AS mine,(CASE WHEN l.representation='Owner' THEN l.broker ELSE l.principal END) IS ? AS owner,l.principal IS NOT NULL AS linked
+   FROM listings l WHERE l.id=? AND ${eligible22}`,actor,actor,id).first();
+ if(!prop)return fail(404);
+ const owner=!!prop.owner,canPost=owner||!!(prop.mine&&prop.linked&&canList);
+ const item=url.searchParams.get('media'),version=Number(url.searchParams.get('version'));
+ const access=owner||admin||!!prop.mine;
+ const visible=` FROM home_media m JOIN listings l ON l.id=m.listing WHERE m.listing=? AND (m.approved=1 OR ?=1) AND ${eligible22}`;
+ if(op==='gallery'){
+  const posts=await sql(`SELECT m.id,m.mime,m.caption,m.approved,m.version,m.created,m.author=? AS own,
+   (l.cover_media=m.id AND m.approved=1) AS cover,
+   (SELECT count(*) FROM media_likes WHERE media=m.id) AS likes,
+   EXISTS(SELECT 1 FROM media_likes WHERE media=m.id AND actor=?) AS liked
+   ${visible} ORDER BY m.approved,cover DESC,m.created DESC,m.id`,actor,actor,id,+access).all();
+  return send({posts:posts.results,canPost,owner,admin})
+ }
+ if(op==='media'){
+  const m=await sql(`SELECT m.mime ${visible} AND m.id=?`,id,+access,item).first();
+  if(!m)return fail(404);
+  const range=req.headers.get('range'),part=range&&/^bytes=\d+-\d*$/.test(range);
+  const file=await BUCKET.get(mediaKey(item),part?{range:req.headers}:undefined);
+  if(!file)return fail(404);
+  const headers={...privacy,'Content-Type':m.mime,'Accept-Ranges':'bytes','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'same-origin'};
+  if(part&&file.range?.length){
+   const {offset,length}=file.range;
+   headers['Content-Range']='bytes '+offset+'-'+(offset+length-1)+'/'+file.size;
+   headers['Content-Length']=String(length);
+   return new Response(file.body,{status:206,headers})
+  }
+  return new Response(file.body,{headers})
+ }
+ if(op==='postMedia'||op==='caption'){
+  if(!canPost)return fail(403);
+  const caption=decodeURIComponent(req.headers.get('x-arei-caption')||'').trim();
+  if(caption.length>180||/[\x00-\x1f]/.test(caption))return fail(400);
+  if(op==='caption'){
+   return updated(sql(`UPDATE home_media SET caption=?,approved=?,version=version+1
+    WHERE id=? AND author=? AND listing=? AND version=? AND listing IN (SELECT id FROM listings l WHERE l.id=? AND ${eligible22})`,
+    caption,+owner,item,actor,id,version,id))
+  }
+  const mime=req.headers.get('content-type'),limit=mime==='image/jpeg'?600000:8000000;
+  if(req.headers.get('x-arei-share')!=='1'||Number(req.headers.get('content-length'))>limit)return fail(400);
+  const bytes=new Uint8Array(await req.arrayBuffer());
+  const jpeg=mime==='image/jpeg'&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes.at(-2)===255&&bytes.at(-1)===217;
+  const mp4=mime==='video/mp4'&&String.fromCharCode(...bytes.slice(4,8))==='ftyp';
+  const webm=mime==='video/webm'&&[26,69,223,163].every((v,i)=>bytes[i]===v)&&new TextDecoder().decode(bytes.slice(0,100)).includes('webm');
+  if(bytes.length>limit||bytes.length<128||!(jpeg||mp4||webm))return fail(415);
+  const token=crypto.randomUUID();
+  await BUCKET.put(mediaKey(token),bytes,{httpMetadata:{contentType:mime}});
+  try{
+   const result=await sql(`INSERT INTO home_media(id,listing,author,mime,caption,approved)
+    SELECT ?,l.id,?,?,?,? FROM listings l WHERE l.id=? AND ${eligible22}
+    AND (SELECT count(*) FROM home_media WHERE listing=l.id)<6`,token,actor,mime,caption,+owner,id).run();
+   if(result.meta.changes)return send({ok:true,pending:!owner})
+  }catch{await BUCKET.delete(mediaKey(token));return fail()}
+  await BUCKET.delete(mediaKey(token));return fail()
+ }
+ if(op==='publishMedia'){
+  if(!owner)return fail(403);
+  return updated(sql(`UPDATE home_media SET approved=1,version=version+1 WHERE id=? AND listing=? AND version=? AND approved=0
+   AND listing IN (SELECT id FROM listings l WHERE l.id=? AND ${eligible22})`,item,id,version,id))
+ }
+ if(op==='coverMedia'){
+  if(!owner)return fail(403);
+  return updated(sql(`UPDATE listings AS l SET cover_media=? WHERE id=? AND ${eligible22}
+   AND EXISTS(SELECT 1 FROM home_media WHERE id=? AND listing=l.id AND mime='image/jpeg' AND approved=1 AND version=?)`,item,id,item,version))
+ }
+ if(op==='deleteMedia'){
+  const deleted=await sql('DELETE FROM home_media WHERE id=? AND listing=? AND version=? AND (author=? OR ?=1)',item,id,version,actor,+(owner||admin)).run();
+  if(!deleted.meta.changes)return fail();
+  await BUCKET.delete(mediaKey(item));return send({ok:true})
+ }
+ if(op==='unlike')return updated(sql('DELETE FROM media_likes WHERE actor=? AND media=? AND media IN (SELECT id FROM home_media WHERE listing=?)',actor,item,id));
+ return updated(sql(`INSERT OR IGNORE INTO media_likes(media,actor) SELECT m.id,? ${visible}
+  AND m.id=? AND m.author<>?`,actor,id,0,item,actor))
+}
 export async function board(req,env){
  const {DB,BUCKET,AREI_REVIEWER}=env;
  const actor=req.headers.get('oai-authenticated-user-id');
@@ -101,6 +179,7 @@ export async function board(req,env){
  const updated=async stmt=>(await stmt.run()).meta.changes===1?send({ok:true}):fail();
  try{
   const {role,canList}=await membership(req,{DB,AREI_REVIEWER});
+  const gallery=()=>media23(req,{sql,actor,id,op,admin,url,BUCKET,updated,canList});
   const inventory=async()=>sql(`SELECT id,broker,home,broker=? AS mine,principal=? AS represented,consent_at,
      CASE WHEN principal=? THEN (SELECT agency FROM broker_applications WHERE actor=l.broker) END AS agent,
      (SELECT count(*) FROM listing_flags f WHERE f.listing=l.id AND f.reporter=?) AS flagged,
@@ -108,11 +187,14 @@ export async function board(req,env){
      CASE WHEN representation='Broker' THEN (SELECT count(*) FROM broker_reviews r WHERE r.broker=l.broker) END AS ratings,
      CASE WHEN representation='Broker' THEN (SELECT group_concat(feedback,'|') FROM (SELECT feedback FROM broker_reviews r WHERE r.broker=l.broker ORDER BY created DESC,listing LIMIT 3)) END AS feedback,
      EXISTS(SELECT 1 FROM listing_proofs p WHERE p.listing=l.id AND p.status='Reviewed') AS proofReviewed,
+     (SELECT count(*) FROM home_media m WHERE m.listing=l.id AND m.approved=1) AS mediaCount,
+     CASE WHEN l.principal=? THEN (SELECT count(*) FROM home_media m WHERE m.listing=l.id AND m.approved=0) ELSE 0 END AS mediaPending,
      direct,representation,brokerage_bps,brokerage_from,status,snapshot,created_at,
      EXISTS(SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status='Broker') AS approvedBroker,${current} AS fresh
      FROM listings l WHERE broker=? OR principal=? OR ((status='Approved' OR (?=1 AND status='Pending')) AND ${current})
-     ORDER BY created_at DESC,id LIMIT 250`,actor,actor,actor,actor,actor,actor,+admin).all();
+     ORDER BY created_at DESC,id LIMIT 250`,actor,actor,actor,actor,actor,actor,actor,+admin).all();
   if(req.method==='GET'){
+   if(id&&['gallery','media'].includes(op))return await gallery();
    if(id&&op==='thread'){
     const row=await sql(`SELECT i.id FROM interests i JOIN listings l ON i.listing=l.id WHERE i.id=?
       AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}`,id,actor,actor).first();
@@ -121,10 +203,10 @@ export async function board(req,env){
     return send(log.results)
    }
    if(id){
-    const row=await sql(`SELECT id FROM listings l WHERE l.id=? AND
+    const row=await sql(`SELECT id,(SELECT m.id FROM home_media m WHERE m.listing=l.id AND m.id=l.cover_media AND m.approved=1 AND m.mime='image/jpeg') AS cover FROM listings l WHERE l.id=? AND
      (broker=? OR principal=? OR (?=1 AND status='Pending' AND ${current}) OR (status='Approved' AND ${current}))`,id,actor,actor,+admin).first();
     if(!row)return fail(404);
-    const image=await BUCKET.get(key(row.id));
+    const image=(row.cover&&await BUCKET.get(mediaKey(row.cover)))||await BUCKET.get(key(row.id));
     return image?new Response(image.body,{headers:{...privacy,'Content-Type':'image/jpeg'}}):fail(404)
    }
    await sql("UPDATE listing_proofs SET status='Replace',payload=NULL WHERE status='Pending' AND submitted<=datetime('now',?)",'-7 days').run();
@@ -205,6 +287,7 @@ export async function board(req,env){
    return await updated(sql("INSERT INTO broker_applications(actor,ticket,agency,status) VALUES(?,?,?,'Pending') ON CONFLICT(actor) DO UPDATE SET status='Pending',ticket=excluded.ticket,agency=excluded.agency,requested=CURRENT_TIMESTAMP WHERE status='Declined'",actor,crypto.randomUUID(),agency))
   }
   if(!id||!/^[-a-f0-9]{36}$/i.test(id))return fail(400);
+  if(['postMedia','publishMedia','coverMedia','deleteMedia','caption','like','unlike'].includes(op))return await gallery();
   if(op==='uploadProof'){
    if(!env.AREI_PROOF_KEY)return fail(503);
    const kind=req.headers.get('x-arei-document');
@@ -350,6 +433,9 @@ export async function board(req,env){
    const owned=await sql('SELECT id FROM listings WHERE broker=? AND id=?',actor,id).first();
    if(!owned)return fail(403);
    
+   await sql("UPDATE listings SET status='Declined' WHERE id=? AND broker=?",id,actor).run();
+   const media=await sql('SELECT id FROM home_media WHERE listing=?',id).all();
+   for(const post of media.results)await BUCKET.delete(mediaKey(post.id));
    const gone=await sql('DELETE FROM listings WHERE broker=? AND id=?',actor,id).run();
    if(!gone.meta.changes)return fail();
    await BUCKET.delete(key(id));return send({ok:true})
