@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs','0017_gallery'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs','0017_gallery','0018_checkout'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -352,3 +352,29 @@ assert.equal((await call('buyer','deleteSearch',saved.id)).status,200);
 console.log('Private saved searches, price reductions, sale exclusion and broker stats passed')
 
 assert.equal((await gallery23('buyer','media',tour)).status,404);
+
+const sim23=(user,outcome='Success',fee=receipt.fee_paise)=>direct(user,'simulate',property.id,{outcome,fee});
+assert.equal((await sim23('broker')).status,409);
+delete env.AREI_TEST_KEY_ID;
+for(const person of ['buyer','admin','owner','other'])assert.equal((await sim23(person)).status,409);
+assert.equal((await sim23('broker','Success',1)).status,409);
+assert.equal((await sim23('broker','Real')).status,400);
+for(const state of ['Failed','Cancelled'])assert.equal((await sim23('broker',state)).status,200);
+const open23=await read('broker');
+assert.equal(open23.paymentSummary.pending,5000000);
+assert.equal(open23.paymentSummary.brokerage,6250000);
+assert.equal(open23.attempts.length,2);
+assert.equal((await read('admin')).earnings.pending,1);
+assert.deepEqual((await Promise.all([sim23('broker'),sim23('broker')])).map(x=>x.status).sort(),[200,409]);
+const paid23=await read('broker');
+assert.equal(paid23.paymentSummary.pending,0);
+assert.equal(paid23.paymentSummary.completed,5000000);
+assert.equal(paid23.sales[0].receipt,paid23.attempts[0].reference);
+assert.equal((await read('buyer')).attempts.length,0);
+assert.equal((await read('buyer')).sales.find(s=>s.listing===property.id).receipt,null);
+assert.equal((await read('buyer')).months,undefined);
+assert.equal((await read('admin')).earnings.simulated,9150000);
+assert.equal((await read('admin')).earnings.local,5000000);
+assert.equal((await read('admin')).months[0].completed,9150000);
+assert.equal(db.prepare('SELECT test_paid_at FROM sale_reports WHERE listing=?').get(property.id).test_paid_at,null);
+console.log('Test checkout, retry, duplicate prevention, receipt privacy and monthly totals passed');
