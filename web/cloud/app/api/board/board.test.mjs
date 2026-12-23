@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {board} from './board.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
+for(const f of ['0000_broker_desks','0001_listings','0002_interests','0003_members','0007_profiles','0008_visits','0009_market','0010_commission','0011_brokerage','0012_owner_review','0013_market_trust','0014_saved_searches','0016_listing_proofs','0017_gallery'])db.exec(readFileSync(new URL('../../../drizzle/'+f+'.sql',import.meta.url),'utf8'));
 const pics=new Map(),env={AREI_REVIEWER:'admin@example.test',BUCKET:{
  put:(k,v)=>pics.set(k,{body:v}),get:k=>pics.get(k),delete:k=>pics.delete(k)},
  DB:{prepare(q){let s=db.prepare(q);return {all:()=>({results:s.all()}),bind:(...a)=>({first:()=>s.get(...a),all:()=>({results:s.all(...a)}),run:()=>({meta:s.run(...a)})})}}}};
@@ -264,6 +264,38 @@ for(const extra of [{},{min:'111'},{side:'Owner'},{area:'1251'},{kind:'Villa'}])
 }
 console.log('Price band, property type, area and advertiser search checks passed');
 const property=(await read('buyer')).cards[0];
+const gallery23=(user,op,post={},body,caption='आँगन',type='image/jpeg',listing=property.id)=>board(new Request('https://arei.test/api/board?'+new URLSearchParams({op,id:listing,media:post.id||'',version:post.version||1}),{
+ method:['gallery','media'].includes(op)?'GET':'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@example.test','x-arei-board':'1','x-arei-share':'1','x-arei-caption':encodeURIComponent(caption),'Content-Type':type},body}),env);
+const galleryList=async user=>(await (await gallery23(user,'gallery')).json()).posts;
+assert.equal((await gallery23('buyer','postMedia',{},jpeg22)).status,403);
+assert.equal((await gallery23('broker','postMedia',{},jpeg22,'','video/mp4')).status,415);
+assert.equal((await gallery23('broker','postMedia',{},jpeg22)).status,200);
+const pending=(await galleryList('owner'))[0];
+assert.equal(pending.caption,'आँगन');
+assert.equal((await galleryList('buyer')).length,0);
+assert.equal((await gallery23('buyer','media',pending)).status,404);
+assert.equal((await gallery23('broker','publishMedia',pending)).status,403);
+assert.equal((await gallery23('owner','publishMedia',pending)).status,200);
+const published=(await galleryList('buyer'))[0];
+assert.equal((await gallery23('owner','coverMedia',published)).status,200);
+assert.deepEqual(new Uint8Array(await (await call('buyer','',property.id)).arrayBuffer()),jpeg22);
+assert.equal((await gallery23('buyer','like',published)).status,200);
+assert.equal((await gallery23('buyer','like',published)).status,409);
+assert.equal((await galleryList('buyer'))[0].likes,1);
+assert.equal((await gallery23('buyer','unlike',published)).status,200);
+assert.equal((await gallery23('broker','caption',published,null,'New')).status,200);
+assert.equal((await galleryList('buyer')).length,0);
+assert.equal((await gallery23('owner','publishMedia',published)).status,409);
+assert.equal((await gallery23('owner','deleteMedia',(await galleryList('owner'))[0])).status,200);
+const movie=new Uint8Array([0,0,0,20,102,116,121,112,...new Uint8Array(200)]);
+assert.equal((await gallery23('owner','postMedia',{},movie,'Tour','video/mp4')).status,200);
+const tour=(await galleryList('buyer'))[0];
+assert.equal((await gallery23('buyer','media',tour)).headers.get('Content-Type'),'video/mp4');
+assert.equal((await gallery23('owner','coverMedia',tour)).status,409);
+assert.equal((await gallery23('broker','deleteMedia',tour)).status,409);
+for(let n=0;n<5;n++)assert.equal((await gallery23('owner','postMedia',{},jpeg22)).status,200);
+assert.equal((await gallery23('owner','postMedia',{},jpeg22)).status,409);
+console.log('Gallery visibility, cover, caption approval, video, likes and quota passed');
 assert.equal(property.representation,'Broker');
 assert.equal((await upload22('broker',property.id)).status,403);
 assert.equal((await upload22('owner',property.id)).status,200);
@@ -318,3 +350,5 @@ assert.equal((await read('broker')).performance.rating,4);
 assert.equal((await read('broker')).performance.deals,1);
 assert.equal((await call('buyer','deleteSearch',saved.id)).status,200);
 console.log('Private saved searches, price reductions, sale exclusion and broker stats passed')
+
+assert.equal((await gallery23('buyer','media',tour)).status,404);
