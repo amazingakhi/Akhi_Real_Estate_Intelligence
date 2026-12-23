@@ -1,6 +1,6 @@
-/* Gurugram at sunset, Sooraj Dev, Unsplash License.
-https://unsplash.com/photos/SCnQIUbtFIk */
-:root{--photos:url("https://images.unsplash.com/photo-1589829973523-e4ddcbbd40e7?auto=format&fit=crop&w=1680&q=82")}
+/* DLF Cyber City, Shubham Sharma, Unsplash License.
+https://unsplash.com/photos/a-couple-of-tall-buildings-sitting-next-to-each-other-sLCYuVx0TqA */
+:root{--photos:url("https://images.unsplash.com/photo-1644777824525-9ac417a0674e?auto=format&fit=crop&w=1680&q=82")}
 .sky:before{background-color:#163851;background-size:cover;background-position:center 58%}
 .sky small a{color:inherit;text-underline-offset:3px}
 .listing .pic,#spec .pic{position:relative;background:#173e54;isolation:isolate;overflow:hidden}
@@ -9,7 +9,14 @@ https://unsplash.com/photos/SCnQIUbtFIk */
 .pic.missing img,.pic.missing span{display:none}
 .pic.missing:after{content:"Archive · Property photo unavailable";color:white}
 html[lang=hi] .pic.missing:after{content:"पुराना रिकॉर्ड · फ़ोटो उपलब्ध नहीं है"}
-@media(max-width:800px){:root{--photos:url("https://images.unsplash.com/photo-1589829973523-e4ddcbbd40e7?auto=format&fit=crop&w=900&q=78")}}
+@media(max-width:800px){:root{--photos:url("https://images.unsplash.com/photo-1644777824525-9ac417a0674e?auto=format&fit=crop&w=900&q=78")}}
 @media(max-width:800px){
- .sky:before{background-image:linear-gradient(100deg,#061a30e8 0%,#081c3466 90%),linear-gradient(0deg,#061b30ef,transparent 80%),var(--photos);background-position:55% 58%}
+ .sky{--imageHeight:clamp(122px,38vw,210px);background:#0b2236;padding-top:calc(var(--imageHeight) + 10px)}
+ .sky:before{bottom:auto;height:var(--imageHeight);background:linear-gradient(0deg,#0b2236,transparent 24%),var(--photos) center 46% / cover no-repeat,#12344c}
+ .sky h1{font-size:clamp(31px,8.9vw,44px);letter-spacing:-1.2px;margin:10px 0}
+ .sky p{margin:8px 0;line-height:1.45}
+ .sky .tools20{margin-top:14px;gap:9px}
+ .sky .tools20 label,.sky .tools20 select{min-width:0;max-width:100%}
+ .sky .examples{gap:7px}
+ .sky .examples button{min-height:34px}
 }
