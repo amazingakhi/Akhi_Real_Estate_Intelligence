@@ -6,6 +6,8 @@ const fail=(status=409)=>send({error:status},status);
 const date29="COALESCE(l.renewed_on,json_extract(l.snapshot,'$.date'))";
 const today29="date('now','+330 minutes')";
 const end29="date("+date29+",'+29 days')";
+// 23:30 IST is the final start for a full 30-minute visit on the last active day.
+const lastStart30="unixepoch("+end29+" || 'T23:30:00+05:30')";
 const window29="("+end29+" BETWEEN "+today29+" AND date("+today29+",'+6 days'))";
 const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes') j
   WHERE d.owner_id=l.broker AND j.value=l.snapshot AND json_extract(j.value,'$.status')='Active'
@@ -266,7 +268,7 @@ export async function board(req,env){
      (SELECT c.offer_event FROM market_chat c WHERE c.enquiry=i.id AND c.offer_event IS NOT NULL ORDER BY c.seq DESC LIMIT 1) AS latest_offer,
      (SELECT count(*) FROM market_chat c WHERE c.enquiry=i.id AND c.buyer_side<>(i.buyer=?))-
       CASE WHEN i.buyer=? THEN i.buyer_seen ELSE i.seller_seen END AS unread,i.purpose,i.answer,i.created_at,i.buyer=? AS outgoing,
-     l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
+     l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,${end29} AS validThrough,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
      AND l.status='Approved' AND ${current} ORDER BY (i.visit_state='Confirmed' AND unixepoch(i.visit_at)>unixepoch('now')) DESC, i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
@@ -550,8 +552,9 @@ export async function board(req,env){
     if(future<=0||future>30*86400000)return fail(400);
     return await updated(sql(`UPDATE interests SET visit_at=?,visit_state='Proposed',answer='Visit possible'
       WHERE id=? AND purpose='Request a visit' AND (visit_state NOT IN ('Confirmed','Proposed') OR julianday(visit_at)<=julianday('now'))
-      AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})
-      AND ${available24(false)}`,value,id,actor,value))
+      AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current}
+        AND unixepoch(?)<=${lastStart30})
+      AND ${available24(false)}`,value,id,actor,value,value))
    }
    if(future<=0)return fail();
    if(op==='cancelVisit'){
@@ -560,9 +563,10 @@ export async function board(req,env){
       WHERE (l.broker=? OR interests.buyer=?) AND status='Approved' AND ${current})`,id,value,actor,actor))
    }
    return await updated(sql(`UPDATE interests SET visit_state=? WHERE id=? AND buyer=? AND visit_at=?
-    AND visit_state='Proposed' AND listing IN (SELECT id FROM listings l WHERE status='Approved' AND ${current})
+    AND visit_state='Proposed' AND listing IN (SELECT id FROM listings l WHERE status='Approved' AND ${current}
+      AND (?='declineVisit' OR unixepoch(interests.visit_at)<=${lastStart30}))
     AND (?='declineVisit' OR ${available24(true)})`,
-    op==='acceptVisit'?'Confirmed':'Declined',id,actor,value,op,value))
+    op==='acceptVisit'?'Confirmed':'Declined',id,actor,value,op,op,value))
   }
   if(op==='reply'&&responses.includes(value)){
    return await updated(sql(`UPDATE interests SET answer=? WHERE id=? AND (visit_state NOT IN ('Proposed','Confirmed') OR julianday(visit_at)<=julianday('now')) AND listing IN
