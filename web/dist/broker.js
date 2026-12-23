@@ -120,6 +120,7 @@ function initDesk(){
  const panel=$('deskPanel'),gate=$('deskGate'),notice=$('syncNote');
  function lock(){
   if(chat.open)chat.close();
+  if(gallery23.open)gallery23.close();
   picks19.clear();extra19={};lastAccount="";
   clearBoard();
   panel.hidden=true;gate.hidden=false;box.close();
@@ -435,7 +436,7 @@ function initDesk(){
   draw()
  }
  setInterval(()=>{
-  if(!local&&!document.hidden&&current==='desk'&&!chat.open&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.querySelector('[data-confirm]')&&![...content.querySelectorAll('#inbox12 input[type=datetime-local]')].some(el=>el.value)&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
+  if(!local&&!document.hidden&&current==='desk'&&!gallery23.open&&!chat.open&&!panel.hidden&&!busy&&!box.open&&!photo&&!content.querySelector('details[open]')&&!content.querySelector('[data-confirm]')&&![...content.querySelectorAll('#inbox12 input[type=datetime-local]')].some(el=>el.value)&&!content.contains(document.activeElement)&&!$('join')?.elements.agency.value)refreshBoard()
  },120000);
  Object.assign(ui,{
   'Enquiry inbox':'पूछताछ इनबॉक्स','All enquiries':'सभी पूछताछ','Sent':'भेजी गई','Received':'मिली हुई',
@@ -647,6 +648,7 @@ function initDesk(){
   if(!c.mine&&!c.represented&&c.status==='Approved'&&!messages.length)tools.push(menu(['Check availability','Request a visit','Ask about price']),action('ask',c.id,c.representation==='Broker'?(hindi?'ब्रोकर से बात करें':'Contact broker'):'Contact seller'));
   return `<article class="offer" data-home18="${c.id}"><img loading="lazy" alt="Listing photo" src="/api/board?id=${c.id}"><div>
   ${c.represented?'<strong>'+esc(c.agent||'AREI admin')+'</strong>':''}
+  ${c.fresh&&c.status==='Approved'&&(c.mine||c.represented||c.mediaCount||data.admin)?`<button class="outline" data-gallery23="${c.id}">${t19('Photos & videos','फ़ोटो और वीडियो')} · ${c.mediaCount}${c.mediaPending?' · '+c.mediaPending+t19(' pending',' लंबित'):''}</button>`:''}
   ${role15(c)}
   ${c.fresh&&c.status==='Approved'&&c.proofReviewed?'<p class="role15">'+t19('Document reviewed · Legal title unverified','दस्तावेज़ देखा गया · कानूनी स्वामित्व अपुष्ट')+'</p>':''}
   ${c.representation==='Broker'?(c.ratings?`<p class="score17">★ ${c.rating}/5 · ${c.ratings} ${hindi?'रेटिंग':'buyer ratings'}<br><small>${c.feedback.split('|').map(label17).join(' · ')}</small></p>`:'<small>'+(hindi?'अभी रेटिंग नहीं है':'No ratings yet')+'</small>'):''}
@@ -701,6 +703,112 @@ function initDesk(){
    e.preventDefault();
    if(blob&&f.elements.consent.checked)changeBoard('uploadProof',f.elements.listing.value,'',blob,{'Content-Type':'image/jpeg','X-AREI-Document':f.elements.kind.value,'X-AREI-Redacted':'1'})
   }
+ }
+ const gallery23=document.createElement('dialog');
+ gallery23.id='gallery23';gallery23.setAttribute('aria-labelledby','galleryTitle23');document.body.append(gallery23);
+ let current23=null;
+ gallery23.onclose=()=>{
+  const last=current23;current23=null;last?.dispose();gallery23.replaceChildren();
+  if(last?.changed&&current==='desk'&&!panel.hidden)refreshBoard()
+ };
+ async function showGallery23(id){
+  if(gallery23.open)return;
+  let preview='',posts=[],index=0,working=false;
+  const dispose=()=>{if(preview)URL.revokeObjectURL(preview);preview=''};
+  const session={dispose,changed:false};current23=session;
+  const alive=()=>current23===session&&gallery23.open;
+  const url=(op,p={})=>'/api/board?'+new URLSearchParams({op,id,media:p.id||'',version:p.version||1});
+  const t=t19;
+  gallery23.innerHTML=`<div class="between"><h2 id="galleryTitle23">${t('Photos & videos','फ़ोटो और वीडियो')}</h2><button type="button" class="outline" id="exit23">${t('Close','बंद करें')}</button></div>
+   <p id="msg23" role="status"></p><div id="feed23"></div><div id="upload23"></div>`;
+  $('exit23').onclick=()=>gallery23.close();
+  gallery23.showModal();
+  const feed=$('feed23'),uploader=$('upload23'),msg=$('msg23');
+  const button=(op,text)=>`<button type="button" class="outline" data-do23="${op}">${text}</button>`;
+  const fail=()=>{msg.textContent=t('Could not save or load this post. Reopen the gallery and check the file or permissions.','पोस्ट सेव या लोड नहीं हुई। गैलरी दोबारा खोलें और फ़ाइल या अनुमति जाँचें।')};
+  async function load(focus){
+   const res=await fetch(url('gallery'),{cache:'no-store'});
+   if(!res.ok)throw Error();
+   const info=await res.json();if(!alive())return;
+   posts=info.posts;
+   index=Math.max(0,posts.findIndex(p=>p.id===focus));
+   function draw(){
+    const p=posts[index];
+    if(!p){feed.innerHTML='<p>'+t('No extra posts yet.','अभी कोई अतिरिक्त पोस्ट नहीं है।')+'</p>';return}
+    const photo=p.mime==='image/jpeg',src=url('media',p);
+    feed.innerHTML=`<div class="stage23">${photo?`<img src="${src}" alt="${t('Property photo','प्रॉपर्टी फ़ोटो')}">`:`<video src="${src}" controls playsinline preload="metadata"></video>`}</div>
+     <div class="between">${posts.length>1?button('back','← '+t('Previous','पिछला')):''}<b>${index+1} / ${posts.length}</b>${posts.length>1?button('next',t('Next','अगला')+' →'):''}</div>
+     <p translate="no">${esc(p.caption)}</p>
+     <small>${p.approved?p.cover?t('Cover photo','कवर फ़ोटो'):t('Published to members','सदस्यों को दिखाई दे रहा है'):t('Awaiting owner approval','मालिक की मंज़ूरी बाकी')} · ${ist(p.created.replace(' ','T')+'Z')}</small>
+     <div class="tools">${p.approved&&!p.own?button(p.liked?'unlike':'like',(p.liked?'♥ ':'♡ ')+p.likes+' '+(p.liked?t('Unlike','लाइक हटाएँ'):t('Like','लाइक'))):'♥ '+p.likes}
+     ${!p.approved&&info.owner?button('publishMedia',t('Approve & publish','मंज़ूर और प्रकाशित करें')):''}
+     ${info.owner&&p.approved&&photo&&!p.cover?button('coverMedia',t('Set as cover','कवर बनाएं')):''}
+     ${p.own||info.owner||info.admin?button('deleteMedia',!p.approved&&info.owner?t('Reject & delete','अस्वीकार करके हटाएँ'):t('Delete','हटाएँ')):''}</div>
+     ${p.own&&info.canPost?`<details><summary>${t('Edit caption','कैप्शन बदलें')}</summary><input maxlength="180" id="edit23" aria-label="Caption">${!info.owner?'<small>'+t('Edits hide this post until the owner approves again.','बदलाव के बाद फिर मंज़ूरी मिलने तक पोस्ट छिपेगी।')+'</small>':''}${button('caption',t('Save caption','सेव करें'))}</details>`:''}`;
+    if($('edit23'))$('edit23').value=p.caption;
+    let start;
+    const stage=feed.querySelector('.stage23');
+    stage.ontouchstart=e=>{start=e.touches[0]?.clientX};
+    stage.ontouchend=e=>{const delta=e.changedTouches[0].clientX-start;if(posts.length>1&&Math.abs(delta)>60&&!working)move(delta<0?1:-1)}
+   }
+   function move(n){index=(index+n+posts.length)%posts.length;draw()}
+   draw();
+   feed.onclick=e=>{
+    const b=e.target.closest('[data-do23]');if(!b||working)return;
+    const op=b.dataset.do23;
+    if(op==='next'||op==='back'){move(op==='next'?1:-1);return}
+    if(['deleteMedia','publishMedia'].includes(op)&&!b.dataset.confirm){
+     b.dataset.confirm='1';b.textContent=t('Confirm · ','पुष्टि करें · ')+b.textContent;return
+    }
+    save(op,posts[index],op==='caption'?$('edit23').value:'')
+   };
+   if(!info.canPost)return;
+   if(posts.length>=6){dispose();uploader.textContent=t('6 posts reached. Remove a post to add another.','6 पोस्ट पूरी हैं। नई पोस्ट के लिए एक हटाएँ।');return}
+   if(uploader.querySelector('form'))return;
+   uploader.innerHTML=`<details ${posts.length?'':'open'}><summary>＋ ${t('Post a photo or video','फ़ोटो या वीडियो पोस्ट करें')}</summary>
+    <form><p>${t('Up to 6 posts. JPG, PNG, WebP, MP4 or WebM · 8 MB each. Remove private information and location metadata before posting. Never post documents.','अधिकतम 6 पोस्ट। JPG, PNG, WebP, MP4 या WebM · 8 MB तक। निजी जानकारी और लोकेशन मेटाडेटा पहले हटाएँ। दस्तावेज़ न डालें।')}</p>
+    <input type="file" required name="upload" aria-label="Photo or video" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
+    <div class="preview23"></div>
+    <label>${t('Caption','कैप्शन')}<input name="caption" maxlength="180"></label>
+    <label><input type="checkbox" name="consent" required> ${t('I have permission to share this property media with members.','मुझे यह फ़ोटो या वीडियो सदस्यों से साझा करने की अनुमति है।')}</label>
+    <button class="solid" disabled>${info.owner?t('Publish post','पोस्ट करें'):t('Send to owner for approval','मंज़ूरी के लिए भेजें')}</button></form></details>`;
+   const form=uploader.querySelector('form'),file=form.elements.upload,slot=form.querySelector('.preview23'),submit=form.querySelector('button');
+   let blob;
+   file.onchange=async()=>{
+    const src=file.files[0];dispose();slot.replaceChildren();blob=null;submit.disabled=true;form.elements.consent.checked=false;
+    if(!src)return;
+    try{
+     if(src.size>8000000)throw Error();
+     if(['video/mp4','video/webm'].includes(src.type)){
+      const video=document.createElement('video');preview=URL.createObjectURL(src);video.src=preview;video.controls=true;video.playsInline=true;
+      video.onloadedmetadata=()=>{if(video.isConnected&&video.videoWidth>0){blob=src;submit.disabled=false}};
+      video.onerror=()=>{if(video.isConnected){submit.disabled=true;slot.textContent=t('Cannot play this file. Try MP4.','वीडियो नहीं चला। MP4 चुनें।')}};
+      slot.append(video)
+     }else{
+      const result=await compress(src);if(!alive()||file.files[0]!==src)return;
+      blob=result.blob;slot.append(result.canvas);submit.disabled=false
+     }
+    }catch{slot.textContent=t('Choose a supported file under 8 MB.','8 MB से छोटी सही फ़ाइल चुनें।')}
+   };
+   form.onsubmit=e=>{e.preventDefault();if(blob&&form.elements.consent.checked)save('postMedia',{},form.elements.caption.value,blob)}
+  }
+  async function save(op,p,caption,blob){
+   if(working)return;
+   working=true;feed.inert=uploader.inert=true;msg.textContent=t('Saving…','सेव हो रहा है…');
+   try{
+    const res=await fetch(url(op,p),{method:'POST',headers:{'X-AREI-Board':'1','X-AREI-Share':'1','X-AREI-Caption':encodeURIComponent(caption),...(blob?{'Content-Type':blob.type}:{})},body:blob});
+    if(!res.ok)throw Error();
+    session.changed=true;
+    if(!alive())return;
+    const result=await res.json();
+    if(blob){dispose();uploader.replaceChildren()}
+    await load(result.id||p.id);
+    msg.textContent=result.pending?t('Sent to owner','मालिक को भेजा गया'):t('Saved','सेव हो गया');
+    gallery23.scrollTop=0
+   }catch{fail()}
+   finally{working=false;feed.inert=uploader.inert=false}
+  }
+  try{await load()}catch{fail()}
  }
  async function compress(file){
   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('photo');
@@ -828,6 +936,7 @@ function initDesk(){
   finally{busy=false;boardPanel.inert=false}
  }
  content.onclick=e=>{
+  const gallery=e.target.closest('[data-gallery23]');if(gallery){showGallery23(gallery.dataset.gallery23);return}
   const dest=e.target.closest('[data-alert]')?.dataset.alert;
   if(dest){
    if(dest==='owner'||dest==='history')$(dest==='owner'?'requests17':'history13')?.scrollIntoView({block:'start'});
