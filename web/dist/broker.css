@@ -235,3 +235,22 @@
 .planner24 small{display:block;margin-top:10px;line-height:1.55}
 .planner24 button{min-height:44px;height:auto;white-space:normal;max-width:100%}
 @media(max-width:540px){.planner24 button{width:100%}}
+
+/* Align stacked search controls with the mobile query field. */
+@media (max-width:640px){
+ .sky .tools20 #source20,.sky .tools20 #launch20{
+  box-sizing:border-box;width:100%;padding-inline:13px 34px;
+  text-align:left;text-align-last:left;justify-content:flex-start;
+  font-size:16px;font-weight:600;line-height:1.3;
+ }
+ .sky .tools20 #source20{
+  appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23164740' stroke-width='1.8'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;background-size:16px;
+ }
+ .sky .tools20 #launch20{position:relative;white-space:normal}
+ .sky .tools20 #launch20::after{
+  content:"";position:absolute;right:17px;top:50%;width:7px;height:7px;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-50%) rotate(-45deg)
+ }
+}
