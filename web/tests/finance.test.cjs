@@ -90,3 +90,15 @@ assert.equal(cost25(owner25,{...base25,down:100}).emi,0);
 assert.equal(cost25(buyer25,{...base25,down:100,extra:15000}).total,8600000);
 assert.throws(()=>cost25(owner25,{...base25,term:1.5}));
 console.log('Budget comparison, missing fees, buyer vs owner, all cash and no interest passed');
+
+// Use fixed instants to verify that visit suggestions follow IST even on a non-Indian device.
+const broker30=fs.readFileSync(path.join(base,'broker.js'),'utf8');
+const {suggestions30,local30,cutoff30}=vm.runInNewContext(broker30.slice(broker30.indexOf(' const local30='),broker30.indexOf(' const open28='))+';({suggestions30,local30,cutoff30})');
+const last30={validThrough:'2026-12-31'};
+const times30=(now,blocked=[])=>Array.from(suggestions30(last30,blocked,Date.parse(now)),local30);
+assert.deepEqual(times30('2026-12-30T19:00Z'),['2026-12-31T10:00','2026-12-31T14:00','2026-12-31T17:00']);
+assert.deepEqual(times30('2026-12-31T05:00Z',[Date.parse('2026-12-31T08:45Z')]),['2026-12-31T17:00']);
+assert.deepEqual(times30('2026-12-31T05:00Z',[Date.parse('2026-12-31T08:00Z')]),['2026-12-31T14:00','2026-12-31T17:00']);
+assert.deepEqual(times30('2026-12-31T17:59Z'),[]);
+assert.equal(local30(cutoff30(last30)),'2026-12-31T23:30');
+console.log('Visit suggestions, India time, overlap and expiry checks passed');
