@@ -198,3 +198,16 @@
 #proofForm22 input[type=checkbox]{width:auto}
 .preview22 canvas,.reviewGroup .view22 img{width:auto;height:auto;max-width:100%;max-height:none}
 .view22,.preview22{max-height:65vh;overflow:auto}
+#gallery23{width:min(540px,95vw);max-height:90dvh;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:20px;padding:18px;overflow:auto;overflow-wrap:anywhere}
+#gallery23::backdrop{background:#06192cd9}
+#gallery23 h2{font-size:20px;margin:0}
+#gallery23 .tools,#gallery23 .between{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#gallery23 .between{justify-content:space-between}
+#gallery23 img,#gallery23 video,#gallery23 canvas{display:block;max-height:48dvh;width:100%;object-fit:contain;border-radius:14px;background:#0b1a22}
+#gallery23 summary{font-weight:650;cursor:pointer;padding:12px 0}
+#gallery23 details{margin-top:10px;border-top:1px solid var(--edge)}
+#gallery23 label{display:block;margin:12px 0}
+#gallery23 input:not([type=checkbox]){display:block;width:100%;min-width:0;font-size:16px;margin:8px 0}
+#gallery23 input[type=checkbox]{width:auto}
+#gallery23 [data-do23=unlike]{color:#c13658}
+.stage23{touch-action:pan-y}
