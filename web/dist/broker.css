@@ -306,3 +306,9 @@
 .pick30 label,.pick30 input{width:100%;min-width:0;max-width:100%}
 .pick30 input{min-height:44px;font-size:16px}
 @media(max-width:540px){.pick30 button{width:100%}}
+
+.move31{margin:14px 0;padding:14px;background:var(--soft);border-radius:14px;border-inline-start:4px solid var(--accent);color:var(--ink);overflow-wrap:anywhere}
+.move31 summary{cursor:pointer;font-weight:650;color:var(--accent);padding:10px 0}
+.move31 .pick30{padding:0}
+.move31 button{min-height:44px;height:auto;white-space:normal;max-width:100%}
+@media(max-width:540px){.move31 .tools{display:grid;grid-template-columns:minmax(0,1fr)}.move31 button{width:100%}}
