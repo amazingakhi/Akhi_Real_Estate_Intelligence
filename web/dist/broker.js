@@ -494,8 +494,29 @@ function initDesk(){
  });
  let view='all',query12='',lastInboxUser='';
  const liveVisit=m=>['Proposed','Confirmed'].includes(m.visit_state)&&Date.parse(m.visit_at)>Date.now();
- const todo=m=>m.outgoing&&m.reported_price?true:liveVisit(m)?m.visit_state==='Proposed'&&!!m.outgoing:
-  !m.outgoing&&(m.answer==='Waiting'||(m.purpose==='Request a visit'&&m.answer==='Visit possible'&&!m.visit_at));
+ const open28=m=>!m.reported_price&&['open','counter'].includes(m.offer?.action);
+ const respond28=m=>open28(m)&&!m.offer.mine;
+ const visit28=m=>liveVisit(m)&&m.visit_state==='Proposed'&&!!m.outgoing;
+ const agreed28=m=>!m.reported_price&&m.offer?.action==='agree';
+ const todo=m=>m.reported_price?!!m.outgoing:respond28(m)||visit28(m)||
+  (!m.outgoing&&!liveVisit(m)&&((!m.offer&&m.answer==='Waiting')||(m.purpose==='Request a visit'&&m.answer==='Visit possible'&&!m.visit_at)));
+ function stage28(m){
+  const t=wording23;
+  let status='';
+  if(m.reported_price)status=m.outgoing?t('Your turn · Check the reported sale','आपकी बारी · बिक्री की जाँच करें'):t('Waiting for buyer confirmation','खरीदार की पुष्टि बाकी');
+  else if(open28(m))status=(respond28(m)?t('Your turn · Reply to price','आपकी बारी · कीमत का जवाब दें'):t('Waiting for a price reply','कीमत पर जवाब बाकी'));
+  else if(agreed28(m))status=t('Price agreed in principle · Sale unconfirmed','कीमत पर सहमति · बिक्री की पुष्टि बाकी');
+  else if(m.offer)status=m.offer.action==='withdraw'?t('Offer withdrawn','प्रस्ताव वापस लिया'):t('Offer declined','प्रस्ताव अस्वीकार');
+  if(!status)return '';
+  return '<div class="stage28"><strong>'+status+'</strong><b>₹'+fmt(m.reported_price||m.offer.price)+'</b></div>'
+ }
+ const filters28=[
+  ['reply28','Offers to answer','प्रस्ताव का जवाब दें',respond28],
+  ['waiting28','Awaiting reply','जवाब का इंतज़ार',m=>open28(m)&&m.offer.mine],
+  ['agreement28','Price agreed','कीमत तय',agreed28],
+  ['visit28','Check visit time','समय की पुष्टि करें',visit28],
+  ['sale28','Sale reports','बिक्री की रिपोर्ट',m=>!!m.reported_price]
+ ];
  const ist=s=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
  Object.assign(ui,{
   'Buy / Sell':'खरीदें / बेचें','Seller':'विक्रेता','Seller desk':'विक्रेता डैशबोर्ड','Contact seller':'विक्रेता से बात करें',
@@ -525,6 +546,12 @@ function initDesk(){
    if(log.dataset.count===String(entries.length)&&!item.unread)return;
    log.dataset.count=entries.length;
    const box=$('quote26'),event=entries.filter(x=>x.offer_event).at(-1)?.offer_event||'';
+   const latest=event?JSON.parse(event):null;
+   const next=latest&&!item.reported_price?{action:latest.action,price:latest.price,mine:!!latest.buying===!!item.outgoing}:null;
+   if(JSON.stringify(item.offer)!==JSON.stringify(next)){
+    item.offer=next;
+    updateAlerts17?.()
+   }
    box.hidden=!!item.reported_price||entries.length>=100;
    if(!box.hidden&&box.dataset.event!==event){
     box.dataset.event=event;
@@ -625,6 +652,7 @@ function initDesk(){
     log.append(line);
     turn(['open','counter'].includes(data.action)?!buyer:true,{...data,buying:buyer,id:String(log.children.length)})
    },!last?7500000:last.action==='open'&&last.price!==7800000?7800000:null)
+   if(last)box.insertAdjacentHTML('afterbegin',stage28({offer:{action:last.action,price:last.price,mine:buyer===last.buying}}));
    if(last?.action==='agree')box.insertAdjacentHTML('afterbegin',breakdown27(last.price,50,true))
   }
   demo.querySelector(':scope > button').onclick=()=>{log.replaceChildren();turn(true,null)};
@@ -715,30 +743,41 @@ function initDesk(){
    <h4>${title(m)}</h4>${role15(m)}<p>${lakh(m.price)} · ${ist(m.created_at.replace(' ','T')+'Z')}</p>
    <strong>${esc(m.purpose)}</strong> · <span>${esc(m.answer)}</span>
    ${m.visit_at?`<p class="slot12"><b>${esc(m.visit_state)}</b> · ${ist(m.visit_at)} ${!timed&&Date.parse(m.visit_at)<=Date.now()?'<span>Past slot</span>':''}</p>`:''}
+   ${stage28(m)}
    ${m.unread?'<b class="score17" data-unread-for="'+m.id+'">'+m.unread+(hindi?' नए संदेश':' unread')+'</b>':''}
    <button class="solid" data-chat="${m.id}" data-listing="${m.listing}">Chat &amp; sale</button>
-   ${m.reported_price?'<p><span>Seller reported</span> · ₹'+fmt(m.reported_price)+'</p>':''}
+
    ${timed&&m.visit_state==='Confirmed'?export24(m):visit?'<small>'+wording23('30-minute visits · Only confirmed times are reserved.','30 मिनट की विज़िट · पुष्टि के बाद ही समय आरक्षित होगा।')+'</small>':''}
    <div class="tools" data-time="${m.visit_at||''}">${controls}</div></article>`
  }
  function inbox(data){
   if(lastInboxUser!==identity){query12='';view='all';lastInboxUser=identity}
   const messages=data.messages;
-  const filters=[['all','All enquiries',()=>true],['unread',hindi?'नए संदेश':'Unread',m=>m.unread>0],['todo','Needs action',todo],['sent','Sent',m=>m.outgoing],['received','Received',m=>!m.outgoing],['visits','Visits',m=>m.purpose==='Request a visit'],['upcoming','Upcoming',m=>liveVisit(m)&&m.visit_state==='Confirmed']];
+  const filters=[['all','All enquiries',()=>true],['unread',hindi?'नए संदेश':'Unread',m=>m.unread>0],['todo','Needs action',todo],...filters28.map(([key,en,hi,fn])=>[key,wording23(en,hi),fn]),['sent','Sent',m=>m.outgoing],['received','Received',m=>!m.outgoing],['visits','Visits',m=>m.purpose==='Request a visit'],['upcoming','Upcoming',m=>liveVisit(m)&&m.visit_state==='Confirmed']];
   const zone=$('inbox12');
   zone.innerHTML=`<div class="between"><h3>Enquiry inbox</h3><b>${messages.length}</b></div>
    <small>Only active listings appear here. Times are in IST.</small>
    <div class="tools">${filters.map(([k,label,fn])=>`<button class="outline" data-view="${k}"><span>${label}</span> · ${messages.filter(fn).length}</button>`).join('')}</div>
    <div class="tools"><label><span>Search by city or locality</span><input type="search" maxlength="65" id="find12"></label><button class="outline" id="reset12">Reset filters</button></div>
    <div class="threads12" id="threads12"></div>`;
+  const drafts28=new Map();
   const find=$('find12');find.value=query12;
   function draw(){
+   // Preserve visit-time drafts when chat activity updates the filters.
+   for(const field of zone.querySelectorAll('input[type=datetime-local]')){
+    const id=field.closest('.thread12')?.querySelector('[data-chat]')?.dataset.chat;
+    if(id)drafts28.set(id,field.value)
+   }
    query12=find.value;
    for(const b of zone.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(view===b.dataset.view));
    const filter=filters.find(f=>f[0]===view)[2];
    const visible=messages.filter(m=>filter(m)&&(m.city+' '+m.place).toLowerCase().includes(query12.trim().toLowerCase()));
-   if(view==='upcoming')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
+   if(view==='upcoming'||view==='visit28')visible.sort((a,b)=>a.visit_at.localeCompare(b.visit_at));
    $('threads12').innerHTML=visible.map(thread).join('')||'<p role="status">No enquiries in this view.</p>'
+   for(const field of zone.querySelectorAll('input[type=datetime-local]')){
+    const id=field.closest('.thread12')?.querySelector('[data-chat]')?.dataset.chat;
+    if(drafts28.has(id))field.value=drafts28.get(id)
+   }
   }
   zone.onclick=e=>{
    const download=e.target.closest('[data-calendar24]');
@@ -749,8 +788,11 @@ function initDesk(){
   for(const b of zone.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;draw()};
   updateAlerts17=()=>{
    $('alerts17').innerHTML=alerts17(data);
-   const button=zone.querySelector('[data-view="unread"]');
-   button.textContent=(hindi?'नए संदेश':'Unread')+' · '+messages.filter(m=>m.unread>0).length
+   for(const [key,label,match] of filters){
+    const button=zone.querySelector('[data-view="'+key+'"]');
+    button.textContent=label+' · '+messages.filter(match).length
+   }
+   draw()
   };
   draw()
  }
@@ -782,6 +824,7 @@ function initDesk(){
   const items=[
    ['unread',data.messages.reduce((n,m)=>n+m.unread,0),'Unread messages','नए संदेश'],
    ['todo',data.messages.filter(todo).length,'Enquiries to handle','लंबित पूछताछ'],
+   ...filters28.map(([key,en,hi,match])=>[key,data.messages.filter(match).length,en,hi]),
    ['upcoming',data.messages.filter(m=>liveVisit(m)&&m.visit_state==='Confirmed').length,'Upcoming visits','आने वाली विज़िट'],
    ['owner',data.cards.filter(c=>c.represented&&c.fresh&&c.status==='Pending').length,'Owner approvals','मंज़ूरी बाकी'],
    ['history',data.sales.filter(s=>!s.selling&&s.representation==='Broker'&&!s.stars).length,'Brokers to review','रेटिंग बाकी']
