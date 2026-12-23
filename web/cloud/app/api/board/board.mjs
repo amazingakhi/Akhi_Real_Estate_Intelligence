@@ -222,7 +222,7 @@ export async function board(req,env){
     const row=await sql(`SELECT i.id FROM interests i JOIN listings l ON i.listing=l.id WHERE i.id=?
       AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}`,id,actor,actor).first();
     if(!row)return fail(404);
-    const log=await sql('SELECT buyer_side,body,posted FROM market_chat WHERE enquiry=? ORDER BY seq LIMIT 100',id).all();
+    const log=await sql('SELECT buyer_side,body,posted,offer_event FROM market_chat WHERE enquiry=? ORDER BY seq LIMIT 100',id).all();
     return send(log.results)
    }
    if(id){
@@ -400,13 +400,37 @@ export async function board(req,env){
    if(!admin)return fail(403);
    return await updated(sql("UPDATE listings SET status='Declined' WHERE id=? AND status='Approved'",id))
   }
-  if(['chat','reportSale','confirmSale','rejectSale'].includes(op)){
+  if(['offer','chat','reportSale','confirmSale','rejectSale'].includes(op)){
    const raw=await req.text();
    if(raw.length>3000)return fail(413);
    let payload;
    try{payload=JSON.parse(raw)}catch{return fail(400)}
    const active=` FROM interests i JOIN listings l ON i.listing=l.id
     WHERE i.id=? AND (i.buyer=? OR l.broker=?) AND l.status='Approved' AND ${current}`;
+   if(op==='offer'){
+    const {action,previous,price}=payload||{};
+    const labels={open:'Offer',counter:'Counteroffer',agree:'Price agreed in principle',decline:'Price declined',withdraw:'Offer withdrawn'};
+    if(typeof action!=='string'||!Object.hasOwn(labels,action)||typeof previous!=='string'||previous.length>36||
+       !Number.isSafeInteger(price)||price<1000||price>1e12)return fail(400);
+    const row=await sql(`SELECT i.buyer=? AS buying,
+      (SELECT offer_event FROM market_chat WHERE enquiry=i.id AND offer_event IS NOT NULL ORDER BY seq DESC LIMIT 1) AS last
+      ${active} AND i.reported_price IS NULL`,actor,id,actor,actor).first();
+    if(!row)return fail();
+    const last=JSON.parse(row.last),pending=last&&['open','counter'].includes(last.action);
+    if((last?.id||'')!==previous)return fail();
+    if(action==='open'){
+     if(!row.buying||pending)return fail()
+    }else{
+     if(!pending||(action==='withdraw')!==(last.buying===row.buying))return fail();
+     if(action==='counter'?price===last.price:price!==last.price)return fail()
+    }
+    // Compare and insert in one statement. A late response cannot overwrite a newer quote.
+    const event=JSON.stringify({id:crypto.randomUUID(),action,price,buying:row.buying});
+    return await updated(sql(`INSERT INTO market_chat(enquiry,buyer_side,body,offer_event)
+     SELECT i.id,i.buyer=?,?,? ${active} AND i.reported_price IS NULL
+     AND (SELECT offer_event FROM market_chat WHERE enquiry=i.id AND offer_event IS NOT NULL ORDER BY seq DESC LIMIT 1) IS ?
+     AND (SELECT count(*) FROM market_chat WHERE enquiry=i.id)<100`,actor,labels[action]+' · ₹'+price.toLocaleString('en-IN'),event,id,actor,actor,row.last))
+   }
    if(op==='chat'){
     const msg=typeof payload?.text==='string'?payload.text.trim():'';
     if(!msg||msg.length>400||/[\x00-\x1f]/.test(msg))return fail(400);
