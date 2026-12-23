@@ -1,8 +1,7 @@
-/* Gurugram skyline, Hitesh Kapoor and Sooraj Dev, Unsplash License.
-https://unsplash.com/photos/ASyIRHeFHjM
+/* Gurugram at sunset, Sooraj Dev, Unsplash License.
 https://unsplash.com/photos/SCnQIUbtFIk */
-:root{--photos:url("https://images.unsplash.com/photo-1715870251827-370ee823cab1?auto=format&fit=crop&w=1680&q=82")}
-.sky:before{background-color:#163851;background-size:cover;background-position:center 54%}
+:root{--photos:url("https://images.unsplash.com/photo-1589829973523-e4ddcbbd40e7?auto=format&fit=crop&w=1680&q=82")}
+.sky:before{background-color:#163851;background-size:cover;background-position:center 58%}
 .sky small a{color:inherit;text-underline-offset:3px}
 .listing .pic,#spec .pic{position:relative;background:#173e54;isolation:isolate;overflow:hidden}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
@@ -10,4 +9,7 @@ https://unsplash.com/photos/SCnQIUbtFIk */
 .pic.missing img,.pic.missing span{display:none}
 .pic.missing:after{content:"Archive · Property photo unavailable";color:white}
 html[lang=hi] .pic.missing:after{content:"पुराना रिकॉर्ड · फ़ोटो उपलब्ध नहीं है"}
-@media(max-width:800px){:root{--photos:url("https://images.unsplash.com/photo-1715870251827-370ee823cab1?auto=format&fit=crop&w=900&q=78")}}
+@media(max-width:800px){:root{--photos:url("https://images.unsplash.com/photo-1589829973523-e4ddcbbd40e7?auto=format&fit=crop&w=900&q=78")}}
+@media(max-width:800px){
+ .sky:before{background-image:linear-gradient(100deg,#061a30e8 0%,#081c3466 90%),linear-gradient(0deg,#061b30ef,transparent 80%),var(--photos);background-position:55% 58%}
+}
