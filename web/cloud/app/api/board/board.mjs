@@ -8,6 +8,15 @@ const current=`EXISTS(SELECT 1 FROM broker_desks d,json_each(d.payload,'$.homes'
   AND date(json_extract(j.value,'$.date')) BETWEEN date('now','+330 minutes','-29 days') AND date('now','+330 minutes')
   AND NOT EXISTS (SELECT 1 FROM sale_reports sr WHERE sr.listing=l.id)
   AND NOT EXISTS (SELECT 1 FROM broker_applications a WHERE a.actor=l.broker AND a.status<>'Broker'))`;
+// Check within the UPDATE so simultaneous confirmations cannot reserve the same time.
+// On proposal check only the sender's calendar. Never disclose the buyer's other visits.
+const available24=both=>`NOT EXISTS (
+ SELECT 1 FROM interests v JOIN listings l ON l.id=v.listing
+ JOIN listings target ON target.id=interests.listing
+ WHERE v.visit_state='Confirmed' AND v.id<>interests.id
+ AND abs(unixepoch(v.visit_at)-unixepoch(?))<1800
+ AND (target.broker IN (v.buyer,l.broker) ${both?'OR interests.buyer IN (v.buyer,l.broker)':''})
+ AND l.status='Approved' AND ${current})`;
 const key=id=>'listing/'+id+'.jpg';
 const fields=['city','place','kind','beds','area','price','date'];
 const allowed=['Check availability','Request a visit','Ask about price'];
@@ -252,7 +261,7 @@ export async function board(req,env){
      l.representation,l.brokerage_bps,l.brokerage_from,i.visit_at,i.visit_state,i.reported_price,i.fee_bps,json_extract(l.snapshot,'$.city') AS city,
      json_extract(l.snapshot,'$.place') AS place,json_extract(l.snapshot,'$.price') AS price
      FROM interests i JOIN listings l ON i.listing=l.id WHERE (i.buyer=? OR l.broker=?)
-     AND l.status='Approved' AND ${current} ORDER BY i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
+     AND l.status='Approved' AND ${current} ORDER BY (i.visit_state='Confirmed' AND unixepoch(i.visit_at)>unixepoch('now')) DESC, i.created_at DESC LIMIT 500`,actor,actor,actor,actor,actor).all();
    const sales=await sql(`SELECT (SELECT r.stars FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS stars,(SELECT r.feedback FROM broker_reviews r WHERE r.listing=sale_reports.listing) AS feedback,listing,price,recorded,representation,brokerage_bps,brokerage_from,brokerage_paise,fee_bps,fee_paise,CASE WHEN seller=? THEN ${paid23} END AS test_paid_at,
     CASE WHEN seller=? THEN receipt END AS receipt,seller=? AS selling FROM ${report23} AS sale_reports
     WHERE seller=? OR buyer=? ORDER BY (seller=? AND fee_paise>0 AND ${paid23} IS NULL) DESC, recorded DESC LIMIT 50`,actor,actor,actor,actor,actor,actor).all();
@@ -493,7 +502,8 @@ export async function board(req,env){
     if(future<=0||future>30*86400000)return fail(400);
     return await updated(sql(`UPDATE interests SET visit_at=?,visit_state='Proposed',answer='Visit possible'
       WHERE id=? AND purpose='Request a visit' AND (visit_state NOT IN ('Confirmed','Proposed') OR julianday(visit_at)<=julianday('now'))
-      AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})`,value,id,actor))
+      AND listing IN (SELECT id FROM listings l WHERE broker=? AND status='Approved' AND ${current})
+      AND ${available24(false)}`,value,id,actor,value))
    }
    if(future<=0)return fail();
    if(op==='cancelVisit'){
@@ -502,8 +512,9 @@ export async function board(req,env){
       WHERE (l.broker=? OR interests.buyer=?) AND status='Approved' AND ${current})`,id,value,actor,actor))
    }
    return await updated(sql(`UPDATE interests SET visit_state=? WHERE id=? AND buyer=? AND visit_at=?
-    AND visit_state='Proposed' AND listing IN (SELECT id FROM listings l WHERE status='Approved' AND ${current})`,
-    op==='acceptVisit'?'Confirmed':'Declined',id,actor,value))
+    AND visit_state='Proposed' AND listing IN (SELECT id FROM listings l WHERE status='Approved' AND ${current})
+    AND (?='declineVisit' OR ${available24(true)})`,
+    op==='acceptVisit'?'Confirmed':'Declined',id,actor,value,op,value))
   }
   if(op==='reply'&&responses.includes(value)){
    return await updated(sql(`UPDATE interests SET answer=? WHERE id=? AND (visit_state NOT IN ('Proposed','Confirmed') OR julianday(visit_at)<=julianday('now')) AND listing IN
