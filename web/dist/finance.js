@@ -44,6 +44,7 @@ function similarHomes(data,place,type,beds,area,exclude){
 }
 
 function initFinance(){
+ const lab25=document.createElement("div");$("reply").after(lab25);mount25(lab25,[],{});
  const fields=[
  ['price','Purchase price (₹ lakh)',100,.01,1000000,.00001,'खरीद मूल्य (₹ लाख)'],
  ['down','Down payment (%)',20,0,100,.01,'डाउन पेमेंट (%)'],
@@ -167,4 +168,72 @@ function initFinance(){
   const b=button();b.onclick=()=>{$('homeDetail').close();launch(r)};$('spec').append(b)
  });
  reset()
+}
+
+// Compare upfront cash and monthly limits separately. Amounts are in INR.
+function cost25(c,{cash,limit,down,rate,term,extra}){
+ const price=Number(c.price),bps=c.brokerage_bps;
+ if(![price,cash,limit,down,rate,term,extra].every(Number.isFinite)||price<=0||
+    Math.min(cash,limit,down,rate,extra)<0||down>100||rate>50||!Number.isInteger(term)||term<1||term>40)throw RangeError('Invalid budget');
+ const known=c.representation==='Owner'||(c.representation==='Broker'&&
+  ['Owner','Buyer'].includes(c.brokerage_from)&&Number.isInteger(bps)&&bps>=0&&bps<=10000);
+ const fee=!known?null:c.representation==='Broker'&&c.brokerage_from==='Buyer'?Math.round(price*bps/100)/100:0;
+ const deposit=price*(down/100);
+ const loan=analyseHome({price,down:deposit,rate,term,rent:0,vacancy:0,expenses:0,fees:0,years:1,growth:0,selling:0});
+ const upfront=deposit+extra+(fee??0),emi=Math.round(loan.emi*100)/100;
+ const gap=Math.max(0,Math.round((upfront-cash)*100)/100),over=Math.max(0,Math.round((emi-limit)*100)/100);
+ return {fee,upfront,emi,gap,over,fit:known&&!gap&&!over,total:price+extra+(fee??0)+loan.interest}
+}
+function mount25(host,homes,state){
+ const demo=!homes.length;
+ const fields=[
+  ['cash','Cash available (₹ lakh)','उपलब्ध नकद (₹ लाख)',20,0,1000000],
+  ['limit','Monthly EMI limit (₹)','मासिक EMI सीमा (₹)',55000,0,100000000],
+  ['down','Down payment (%)','अग्रिम भुगतान (%)',20,0,100],
+  ['rate','Annual rate (%)','सालाना ब्याज (%)',8.5,0,50],
+  ['term','Loan years','लोन की अवधि (वर्ष)',20,1,40],
+  ['extra','Other one-time costs (₹ lakh)','अन्य एकमुश्त खर्च (₹ लाख)',0,0,1000000]
+ ];
+ if(demo)fields.push(['a','Home A (₹ lakh)','घर A (₹ लाख)',75,0.01,1000000],['b','Home B (₹ lakh)','घर B (₹ लाख)',85,0.01,1000000],['fee','B buyer brokerage (%)','B का खरीदार शुल्क (%)',1,0,10]);
+ const labels={
+  'Buyer budget check':'खरीदार का बजट जाँचें','Reset inputs':'इनपुट रीसेट करें',
+  'Examples only · A is owner-listed. B includes buyer brokerage.':'सिर्फ़ उदाहरण · A मालिक का घर है। B में खरीदार ब्रोकरेज देता है।',
+  'Cash needed now':'अभी ज़रूरी नकद','Buyer fee included':'शामिल खरीदार शुल्क','Monthly instalment':'मासिक किस्त',
+  'Total with interest':'ब्याज समेत कुल खर्च','Within both limits':'दोनों सीमाओं में','Cash shortfall':'नकद की कमी','Over monthly limit':'मासिक सीमा से अधिक',
+  'Brokerage unknown · Minimum costs only':'ब्रोकरेज अज्ञात · न्यूनतम खर्च',
+  'Check the highlighted inputs.':'चिह्नित इनपुट जाँचें।',
+  'Fixed rate estimate. Add taxes and other costs yourself. Actual fees and loan approval may vary.':'स्थिर ब्याज का अनुमान। टैक्स और अन्य खर्च ख़ुद जोड़ें। असली शुल्क व ऋण स्वीकृति अलग हो सकते हैं।'
+ };
+ for(const [,en,hi] of fields)labels[en]=hi;
+ Object.assign(ui,labels);
+ const details=document.createElement('details');details.className='budget25';details.open=!!state.open;
+ details.innerHTML='<summary>Buyer budget check</summary>'+(demo?'<p>Examples only · A is owner-listed. B includes buyer brokerage.</p>':'')+
+ '<div class="inputs25">'+fields.map(([key,en,hi,val,min,max])=>'<label><span>'+en+'</span><input type="number" required min="'+min+'" max="'+max+'" step="'+(['term','limit'].includes(key)?1:0.01)+'" data-key25="'+key+'" value="'+val+'"></label>').join('')+
+ '</div><button type="button" class="outline">Reset inputs</button><div class="results25" aria-live="polite"></div><small>Fixed rate estimate. Add taxes and other costs yourself. Actual fees and loan approval may vary.</small>';
+ const inputs=[...details.querySelectorAll('input')],out=details.querySelector('.results25');
+ const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+ const row=(label,n)=>'<div><span>'+label+'</span><b>'+money(n)+'</b></div>';
+ function render(){
+  const v={};
+  for(const el of inputs){
+   const key=el.dataset.key25;
+   state[key]=el.value;v[key]=el.valueAsNumber;
+   el.setAttribute('aria-invalid',String(!el.validity.valid))
+  }
+  if(inputs.some(el=>!el.validity.valid)){out.innerHTML='<p role="alert">Check the highlighted inputs.</p>';return}
+  v.cash=Math.round(v.cash*1e5);v.extra=Math.round(v.extra*1e5);
+  const list=demo?[{price:Math.round(v.a*1e5),representation:'Owner'},{price:Math.round(v.b*1e5),representation:'Broker',brokerage_from:'Buyer',brokerage_bps:Math.round(v.fee*100)}]:homes;
+  out.innerHTML=list.map((c,i)=>{
+   const r=cost25(c,v);
+   const name=String.fromCharCode(65+i)+(demo?'':' · '+esc(c.place)+', '+esc(c.city));
+   return '<article><h3>'+name+' · '+money(+c.price)+'</h3>'+
+    (r.fit?'<strong>Within both limits</strong>':'')+(r.fee===null?'<strong>Brokerage unknown · Minimum costs only</strong>':'')+
+    (r.gap?row('Cash shortfall',r.gap):'')+(r.over?row('Over monthly limit',r.over):'')+
+    row('Cash needed now',r.upfront)+(r.fee===null?'':row('Buyer fee included',r.fee))+row('Monthly instalment',r.emi)+row('Total with interest',r.total)+'</article>'
+  }).join('')
+ }
+ for(const el of inputs)el.value=state[el.dataset.key25]??el.defaultValue;
+ details.oninput=render;details.ontoggle=()=>{state.open=details.open};
+ details.querySelector('button').onclick=()=>{for(const el of inputs)el.value=el.defaultValue;render()};
+ host.append(details);render()
 }
