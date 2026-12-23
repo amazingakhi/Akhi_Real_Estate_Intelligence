@@ -285,3 +285,11 @@
 .break27 strong,.break27 b{color:var(--accent)}
 #chat13 #sell13 .check27{display:flex;flex:1 0 100%;gap:10px;align-items:center;cursor:pointer;min-height:44px}
 #chat13 #review27{flex:none;width:20px;height:20px;min-height:20px;accent-color:#067161;margin:0}
+
+.stage28{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 14px;margin:12px 0;border-inline-start:4px solid var(--accent);border-radius:10px;background:var(--soft);color:var(--ink);overflow-wrap:anywhere}
+.stage28 b{font-size:17px;color:var(--accent);font-variant-numeric:tabular-nums}
+#inbox12 [data-view]{min-height:44px;height:auto;white-space:normal;max-width:100%}
+@media(max-width:600px){
+ #inbox12 .tools:has([data-view]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #inbox12 [data-view]{width:100%;font-size:13px;padding:9px 5px;overflow-wrap:anywhere}
+}
