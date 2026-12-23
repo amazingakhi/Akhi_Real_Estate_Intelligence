@@ -211,3 +211,23 @@
 #gallery23 input[type=checkbox]{width:auto}
 #gallery23 [data-do23=unlike]{color:#c13658}
 .stage23{touch-action:pan-y}
+
+/* Test checkout and fee statements */
+#commission14,#wallet23,#history13,.pay23{min-width:0;overflow-wrap:anywhere}
+.pay23{padding:clamp(12px,2vw,20px);margin:16px 0;border:1px solid var(--edge);border-radius:16px;background:white}
+.pay23 h3{margin:0 0 8px}
+.pay23 .between{flex-wrap:wrap;gap:10px}
+.pay23 small,.pay23 progress{display:block;margin:8px 0}
+.pay23 progress{width:100%;accent-color:#08786b;height:10px}
+.pay23 article{border-top:1px solid var(--edge);padding:12px 0}
+.pay23 summary{cursor:pointer;font-weight:650;padding:9px 0}
+.sandbox23{box-sizing:border-box;margin:16px auto 0;padding:16px;border-radius:12px;background:#edf8f5;color:#0c504c}
+.sandbox23>b{font-size:12px;letter-spacing:.12em}
+.sandbox23.compact23{width:min(100%,320px)}
+#sum23{display:block;font-size:clamp(24px,3vw,32px);margin-top:6px}
+.actions23{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px}
+.pay23 button{white-space:normal;min-height:44px;height:auto;max-width:100%;justify-content:center}
+#download23,[data-slip23]{margin-top:12px}
+.pay23 [hidden]{display:none!important}
+#frame23.compact23 .actions23{grid-template-columns:1fr}
+@media(max-width:560px){.actions23,#wallet23 .stats18{grid-template-columns:1fr}.pay23 button{width:100%}.sandbox23{padding:12px}}
